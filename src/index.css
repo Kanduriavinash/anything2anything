@@ -1,0 +1,183 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  [data-theme="dark"] {
+    --bg-canvas: #06080c;
+    --bg-surface: #0b1017;
+    --bg-elevated: #111823;
+    --bg-input: #080c12;
+    --bg-hover: #16202e;
+    --border-subtle: #1c2635;
+    --border-strong: #2b3a4f;
+    --text-primary: #e6edf3;
+    --text-secondary: #8b9bb4;
+    --text-muted: #5a6a82;
+    --accent-emerald: #10b981;
+    --accent-emerald-bright: #34d399;
+    --accent-emerald-dim: rgba(16, 185, 129, 0.14);
+    --accent-amber: #f59e0b;
+    --accent-amber-dim: rgba(245, 158, 11, 0.14);
+    --accent-danger: #f43f5e;
+    --grid-dot: rgba(16, 185, 129, 0.08);
+    --shadow-panel: 0 10px 30px -10px rgba(0, 0, 0, 0.75);
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    --bg-canvas: #f2f5f7;
+    --bg-surface: #ffffff;
+    --bg-elevated: #e8eef3;
+    --bg-input: #f8fafc;
+    --bg-hover: #dde6ee;
+    --border-subtle: #cfd8e3;
+    --border-strong: #9fb0c4;
+    --text-primary: #0b121c;
+    --text-secondary: #3f4f63;
+    --text-muted: #687a91;
+    --accent-emerald: #059669;
+    --accent-emerald-bright: #047857;
+    --accent-emerald-dim: rgba(5, 150, 105, 0.12);
+    --accent-amber: #d97706;
+    --accent-amber-dim: rgba(217, 119, 6, 0.12);
+    --accent-danger: #e11d48;
+    --grid-dot: rgba(5, 150, 105, 0.09);
+    --shadow-panel: 0 8px 24px -8px rgba(15, 23, 42, 0.12);
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+/* Terminal dot-matrix backdrop — unmistakably Cyber Terminal, distinct from warm cream paper UIs */
+.terminal-backdrop {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(var(--grid-dot) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(16, 185, 129, 0.03) 0%, transparent 280px);
+  background-size: 24px 24px, 100% 100%;
+}
+
+.terminal-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-panel);
+}
+
+.terminal-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.terminal-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.terminal-input:focus {
+  outline: none;
+  border-color: var(--accent-emerald);
+  box-shadow: 0 0 0 2px var(--accent-emerald-dim);
+}
+
+.terminal-btn-primary {
+  background-color: var(--accent-emerald);
+  color: #03150d;
+  font-weight: 600;
+  border: 1px solid var(--accent-emerald-bright);
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.terminal-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.terminal-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.terminal-btn-secondary {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.terminal-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent-emerald);
+  background-color: var(--bg-hover);
+}
+
+.terminal-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.terminal-btn-amber {
+  background-color: var(--accent-amber-dim);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+}
+
+.terminal-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.terminal-scrollbar::-webkit-scrollbar-track {
+  background: var(--bg-input);
+}
+
+.terminal-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+.terminal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-emerald);
+}
+
+.pulse-dot {
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+  animation: a2a-pulse 2.2s infinite;
+}
+
+@keyframes a2a-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
