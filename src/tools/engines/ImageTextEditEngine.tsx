@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createWorker, PSM } from 'tesseract.js';
-import { Download, Eye, EyeOff, Plus, ScanText, Sparkles, Trash2 } from 'lucide-react';
+import { Download, Eye, EyeOff, Move, Pencil, Plus, ScanText, Sparkles, Trash2 } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
 import { downloadBlob, loadImageFromFile, stripExt } from '../../utils/download';
 
-type EraseMethod = 'auto' | 'inpaint' | 'solid' | 'blur' | 'none';
+type EraseMethod = 'solid' | 'inpaint' | 'blur' | 'none';
 type TextAlignMode = 'left' | 'center' | 'right';
 
 interface TextPatch {
   id: string;
+  // Erase / bounding box normalized 0..1
   nx: number;
   ny: number;
   nw: number;
@@ -17,16 +18,34 @@ interface TextPatch {
   text: string;
   fontSizePx: number;
   fontFamily: string;
-  bold: boolean;
+  fontWeight: number;
   italic: boolean;
+  letterSpacingPx: number;
   align: TextAlignMode;
   textColor: string;
   eraseMethod: EraseMethod;
   bgColor: string;
   paddingPx: number;
+  // Position shift in native image pixels (moved freely via cursor)
   offsetX: number;
   offsetY: number;
 }
+
+const FONT_OPTIONS = [
+  { label: 'Auto UI Sans (Segoe / SF / Inter)', value: "system-ui, -apple-system, 'Segoe UI', Inter, Roboto, sans-serif" },
+  { label: 'Inter', value: "'Inter', system-ui, sans-serif" },
+  { label: 'Roboto', value: "'Roboto', Arial, sans-serif" },
+  { label: 'Arial / Helvetica', value: 'Arial, Helvetica, sans-serif' },
+  { label: 'Space Grotesk', value: "'Space Grotesk', sans-serif" },
+  { label: 'JetBrains Mono', value: "'JetBrains Mono', monospace" },
+  { label: 'Consolas / Courier Mono', value: "Consolas, 'Courier New', monospace" },
+  { label: 'Segoe UI', value: "'Segoe UI', Tahoma, sans-serif" },
+  { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
+  { label: 'Tahoma', value: 'Tahoma, Geneva, sans-serif' },
+  { label: 'Georgia Serif', value: 'Georgia, serif' },
+  { label: 'Times New Roman', value: "'Times New Roman', Times, serif" },
+  { label: 'Impact Bold', value: 'Impact, sans-serif' },
+];
 
 function rgbToHex(r: number, g: number, b: number): string {
   return `#${[r, g, b].map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`;
@@ -38,13 +57,24 @@ function median(arr: number[]): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
+/**
+ * Samples background color strictly from the middle vertical band just left/right of the text box
+ * so thin horizontal table borders / divider lines above and below the row NEVER pollute the sampled background.
+ * Also measures true glyph cap-height and stroke density to match original font size and weight (300–700).
+ */
 function analyzeRegionStyle(
   imgEl: HTMLImageElement,
   nx: number,
   ny: number,
   nw: number,
   nh: number
-): { bgColor: string; textColor: string; isUniformBg: boolean; isBoldLikely: boolean } {
+): {
+  bgColor: string;
+  textColor: string;
+  isUniformBg: boolean;
+  fontWeight: number;
+  estimatedFontPx: number;
+} {
   const c = document.createElement('canvas');
   c.width = imgEl.naturalWidth;
   c.height = imgEl.naturalHeight;
@@ -56,66 +86,96 @@ function analyzeRegionStyle(
   const bw = Math.max(4, Math.min(c.width - bx, Math.ceil(nw * c.width)));
   const bh = Math.max(4, Math.min(c.height - by, Math.ceil(nh * c.height)));
 
-  // Sample border ring 4..8px outside text box so anti-aliased text never leaks in
-  const pad = 6;
-  const sx = Math.max(0, bx - pad);
-  const sy = Math.max(0, by - pad);
-  const sw = Math.min(c.width - sx, bw + pad * 2);
-  const sh = Math.min(c.height - sy, bh + pad * 2);
-  const ring = ctx.getImageData(sx, sy, sw, sh).data;
-
+  // Sample middle 50% height on left/right strips + interior corners (avoids top/bottom divider lines)
+  const midY0 = by + Math.floor(bh * 0.2);
+  const midY1 = Math.max(midY0 + 1, by + Math.ceil(bh * 0.8));
   const brList: number[] = [];
   const bgList: number[] = [];
   const bbList: number[] = [];
-  for (let y = 0; y < sh; y += 1) {
-    for (let x = 0; x < sw; x += 1) {
-      if (y >= 3 && y < sh - 3 && x >= 3 && x < sw - 3) continue;
-      const i = (y * sw + x) * 4;
-      brList.push(ring[i]);
-      bgList.push(ring[i + 1]);
-      bbList.push(ring[i + 2]);
+
+  const leftSampleX = Math.max(0, bx - 4);
+  const rightSampleX = Math.min(c.width - 1, bx + bw + 3);
+  for (let y = midY0; y < midY1; y += 1) {
+    for (const sx of [leftSampleX, Math.min(c.width - 1, leftSampleX + 1), rightSampleX, Math.max(0, rightSampleX - 1)]) {
+      const d = ctx.getImageData(sx, y, 1, 1).data;
+      brList.push(d[0]);
+      bgList.push(d[1]);
+      bbList.push(d[2]);
     }
   }
 
-  const medR = median(brList) || 255;
-  const medG = median(bgList) || 255;
-  const medB = median(bbList) || 255;
+  // Fallback to box edges if box is flush against canvas edges
+  if (brList.length === 0) {
+    const d = ctx.getImageData(bx, by, 1, 1).data;
+    brList.push(d[0]);
+    bgList.push(d[1]);
+    bbList.push(d[2]);
+  }
 
-  // Check variance of border ring to decide uniform solid vs gradient/photo inpaint
+  const medR = median(brList);
+  const medG = median(bgList);
+  const medB = median(bbList);
+
   let varSum = 0;
   for (let i = 0; i < brList.length; i += 1) {
     varSum += Math.abs(brList[i] - medR) + Math.abs(bgList[i] - medG) + Math.abs(bbList[i] - medB);
   }
   const avgDev = brList.length ? varSum / brList.length : 0;
-  const isUniformBg = avgDev < 16;
+  const isUniformBg = avgDev < 20;
 
-  // Sample foreground text color inside box (pixels contrasting strongest from median bg)
-  const inner = ctx.getImageData(bx, by, bw, bh).data;
+  // Inspect pixels inside the central 80% height of the box to measure true glyph height, ink color & stroke thickness
+  const innerY0 = by + Math.floor(bh * 0.08);
+  const innerH = Math.max(2, Math.ceil(bh * 0.84));
+  const inner = ctx.getImageData(bx, innerY0, bw, innerH).data;
   const candidates: Array<{ dist: number; r: number; g: number; b: number }> = [];
-  for (let i = 0; i < inner.length; i += 4) {
-    const dist = Math.hypot(inner[i] - medR, inner[i + 1] - medG, inner[i + 2] - medB);
-    if (dist > 32) {
-      candidates.push({ dist, r: inner[i], g: inner[i + 1], b: inner[i + 2] });
+  let minGlyphRow = innerH;
+  let maxGlyphRow = 0;
+  let inkPixels = 0;
+
+  for (let py = 0; py < innerH; py += 1) {
+    let rowHasInk = false;
+    for (let px = 0; px < bw; px += 1) {
+      const i = (py * bw + px) * 4;
+      const dist = Math.hypot(inner[i] - medR, inner[i + 1] - medG, inner[i + 2] - medB);
+      if (dist > 40) {
+        rowHasInk = true;
+        inkPixels += 1;
+        candidates.push({ dist, r: inner[i], g: inner[i + 1], b: inner[i + 2] });
+      }
+    }
+    if (rowHasInk) {
+      if (py < minGlyphRow) minGlyphRow = py;
+      if (py > maxGlyphRow) maxGlyphRow = py;
     }
   }
-  const inkRatio = inner.length > 0 ? candidates.length / (inner.length / 4) : 0.2;
-  const isBoldLikely = inkRatio >= 0.23;
+
+  const glyphSpanPx = maxGlyphRow >= minGlyphRow ? maxGlyphRow - minGlyphRow + 1 : bh * 0.72;
+  const estimatedFontPx = Math.max(11, Math.round(glyphSpanPx / 0.74));
+
+  const inkDensity = (bw * innerH) > 0 ? inkPixels / (bw * innerH) : 0.16;
+  const fontWeight = inkDensity >= 0.29 ? 700 : inkDensity >= 0.22 ? 600 : 400;
 
   candidates.sort((a, b) => b.dist - a.dist);
-  const top = candidates.slice(0, Math.max(1, Math.floor(candidates.length * 0.22)));
-  const avgTr = top.length ? top.reduce((s, p) => s + p.r, 0) / top.length : medR > 128 ? 15 : 245;
-  const avgTg = top.length ? top.reduce((s, p) => s + p.g, 0) / top.length : medG > 128 ? 23 : 245;
-  const avgTb = top.length ? top.reduce((s, p) => s + p.b, 0) / top.length : medB > 128 ? 42 : 245;
+  const top = candidates.slice(0, Math.max(1, Math.floor(candidates.length * 0.25)));
+  const avgTr = top.length ? top.reduce((s, p) => s + p.r, 0) / top.length : medR > 128 ? 18 : 235;
+  const avgTg = top.length ? top.reduce((s, p) => s + p.g, 0) / top.length : medG > 128 ? 24 : 235;
+  const avgTb = top.length ? top.reduce((s, p) => s + p.b, 0) / top.length : medB > 128 ? 38 : 235;
 
   return {
     bgColor: rgbToHex(medR, medG, medB),
     textColor: rgbToHex(avgTr, avgTg, avgTb),
     isUniformBg,
-    isBoldLikely,
+    fontWeight,
+    estimatedFontPx,
   };
 }
 
-function inpaintPatchBilinear(
+/**
+ * Horizontal row-wise clean perimeter inpaint:
+ * interpolates left & right margin colors across each horizontal scanline independently
+ * so top/bottom border lines NEVER bleed vertically into the erased text zone.
+ */
+function inpaintHorizontalRows(
   ctx: CanvasRenderingContext2D,
   cw: number,
   ch: number,
@@ -124,38 +184,24 @@ function inpaintPatchBilinear(
   w: number,
   h: number
 ) {
-  const rx = Math.max(2, Math.floor(x));
-  const ry = Math.max(2, Math.floor(y));
-  const rw = Math.max(2, Math.min(cw - rx - 2, Math.ceil(w)));
-  const rh = Math.max(2, Math.min(ch - ry - 2, Math.ceil(h)));
+  const rx = Math.max(1, Math.floor(x));
+  const ry = Math.max(0, Math.floor(y));
+  const rw = Math.max(2, Math.min(cw - rx - 1, Math.ceil(w)));
+  const rh = Math.max(2, Math.min(ch - ry, Math.ceil(h)));
 
-  const topRow = ctx.getImageData(rx, Math.max(0, ry - 3), rw, 1).data;
-  const botRow = ctx.getImageData(rx, Math.min(ch - 1, ry + rh + 3), rw, 1).data;
-  const leftCol = ctx.getImageData(Math.max(0, rx - 3), ry, 1, rh).data;
-  const rightCol = ctx.getImageData(Math.min(cw - 1, rx + rw + 3), ry, 1, rh).data;
-
+  const leftCol = ctx.getImageData(Math.max(0, rx - 2), ry, 1, rh).data;
+  const rightCol = ctx.getImageData(Math.min(cw - 1, rx + rw + 2), ry, 1, rh).data;
   const patch = ctx.createImageData(rw, rh);
   const d = patch.data;
 
   for (let py = 0; py < rh; py += 1) {
-    const ty = py / Math.max(1, rh - 1);
     const li = py * 4;
     for (let px = 0; px < rw; px += 1) {
       const tx = px / Math.max(1, rw - 1);
-      const ti = px * 4;
-      const vr = topRow[ti] * (1 - ty) + botRow[ti] * ty;
-      const vg = topRow[ti + 1] * (1 - ty) + botRow[ti + 1] * ty;
-      const vb = topRow[ti + 2] * (1 - ty) + botRow[ti + 2] * ty;
-      const hr = leftCol[li] * (1 - tx) + rightCol[li] * tx;
-      const hg = leftCol[li + 1] * (1 - tx) + rightCol[li + 1] * tx;
-      const hb = leftCol[li + 2] * (1 - tx) + rightCol[li + 2] * tx;
-      const wx = 1 - Math.abs(tx - 0.5) * 2;
-      const wy = 1 - Math.abs(ty - 0.5) * 2;
-      const totalW = Math.max(0.001, wx + wy);
       const oi = (py * rw + px) * 4;
-      d[oi] = Math.round((vr * wx + hr * wy) / totalW);
-      d[oi + 1] = Math.round((vg * wx + hg * wy) / totalW);
-      d[oi + 2] = Math.round((vb * wx + hb * wy) / totalW);
+      d[oi] = Math.round(leftCol[li] * (1 - tx) + rightCol[li] * tx);
+      d[oi + 1] = Math.round(leftCol[li + 1] * (1 - tx) + rightCol[li + 1] * tx);
+      d[oi + 2] = Math.round(leftCol[li + 2] * (1 - tx) + rightCol[li + 2] * tx);
       d[oi + 3] = 255;
     }
   }
@@ -163,8 +209,9 @@ function inpaintPatchBilinear(
 }
 
 /**
- * Produces a high-contrast black-on-white canvas using max RGB channel difference from local strip background,
- * allowing Tesseract OCR to detect colored text (green/red/blue/light-on-dark) reliably.
+ * Dual-polarity contrast normalization for OCR:
+ * handles BOTH dark-text-on-light AND light-text-on-dark (like white/gray text on dark #17191c UI)
+ * plus colored text (green/red/amber) so Tesseract reads every UI screenshot cleanly.
  */
 function buildContrastEnhancedCanvas(imgEl: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -175,9 +222,8 @@ function buildContrastEnhancedCanvas(imgEl: HTMLImageElement): HTMLCanvasElement
   const imgData = ctx.getImageData(0, 0, c.width, c.height);
   const d = imgData.data;
 
-  // Estimate dominant row background from left/right edge samples per horizontal scanline
   for (let y = 0; y < c.height; y += 1) {
-    const edgeIdx = (y * c.width + Math.min(4, c.width - 1)) * 4;
+    const edgeIdx = (y * c.width + Math.min(3, c.width - 1)) * 4;
     const bgR = d[edgeIdx];
     const bgG = d[edgeIdx + 1];
     const bgB = d[edgeIdx + 2];
@@ -188,11 +234,7 @@ function buildContrastEnhancedCanvas(imgEl: HTMLImageElement): HTMLCanvasElement
         Math.abs(d[i + 1] - bgG),
         Math.abs(d[i + 2] - bgB)
       );
-      // Also check distance against local 16px neighbor or bright white card interior
-      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      const satDiff = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
-      const isTextPixel = dist > 48 && (lum < 175 || satDiff > 45);
-      const v = isTextPixel ? 0 : 255;
+      const v = dist > 42 ? 0 : 255;
       d[i] = v;
       d[i + 1] = v;
       d[i + 2] = v;
@@ -203,6 +245,12 @@ function buildContrastEnhancedCanvas(imgEl: HTMLImageElement): HTMLCanvasElement
   return c;
 }
 
+type DragInteraction =
+  | { kind: 'create'; sx: number; sy: number; cx: number; cy: number }
+  | { kind: 'move-text'; id: string; startClientX: number; startClientY: number; origOffX: number; origOffY: number }
+  | { kind: 'resize-right'; id: string; startClientX: number; origNw: number }
+  | { kind: 'resize-left'; id: string; startClientX: number; origNx: number; origNw: number };
+
 export function ImageTextEditEngine() {
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [fileName, setFileName] = useState('image.png');
@@ -210,7 +258,7 @@ export function ImageTextEditEngine() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showGuides, setShowGuides] = useState(true);
-  const [dragRect, setDragRect] = useState<{ sx: number; sy: number; cx: number; cy: number } | null>(null);
+  const [interaction, setInteraction] = useState<DragInteraction | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState('');
   const [exportFmt, setExportFmt] = useState<'image/png' | 'image/jpeg' | 'image/webp'>('image/png');
@@ -222,11 +270,10 @@ export function ImageTextEditEngine() {
   const selectedPatch = patches.find((p) => p.id === selectedId) ?? null;
   const editingPatch = patches.find((p) => p.id === editingId) ?? null;
 
-  const updatePatch = (id: string, partial: Partial<TextPatch>) => {
+  const updatePatch = useCallback((id: string, partial: Partial<TextPatch>) => {
     setPatches((prev) => prev.map((p) => (p.id === id ? { ...p, ...partial } : p)));
-  };
+  }, []);
 
-  // Focus inline input right when a patch enters inline-edit mode directly on the image
   useEffect(() => {
     if (editingId) {
       setTimeout(() => {
@@ -236,7 +283,6 @@ export function ImageTextEditEngine() {
     }
   }, [editingId]);
 
-  // Track canvas CSS scale so inline overlay font matches rendered canvas 1:1
   useEffect(() => {
     const c = canvasRef.current;
     if (!c || !imgEl) return;
@@ -251,16 +297,54 @@ export function ImageTextEditEngine() {
     return () => ro.disconnect();
   }, [imgEl]);
 
+  // Arrow-key fine positioning when a block is selected (and not typing inside an input)
+  useEffect(() => {
+    if (!selectedId || editingId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      const step = e.shiftKey ? 5 : 1;
+      const target = patches.find((p) => p.id === selectedId);
+      if (!target) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updatePatch(selectedId, { offsetX: target.offsetX - step });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updatePatch(selectedId, { offsetX: target.offsetX + step });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        updatePatch(selectedId, { offsetY: target.offsetY - step });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        updatePatch(selectedId, { offsetY: target.offsetY + step });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId, editingId, patches, updatePatch]);
+
   const runOcrOnImage = useCallback(async (targetImg: HTMLImageElement) => {
     setOcrBusy(true);
-    setOcrStatus('Scanning image text automatically so you can click directly on any text to edit...');
+    setOcrStatus('Scanning text & sampling original fonts/colors...');
     try {
+      // Scale small screenshots 2x for super-accurate OCR on 12–16px UI fonts
+      const scaleUp = targetImg.naturalWidth < 700 ? 2 : 1;
       const rawCanvas = document.createElement('canvas');
-      rawCanvas.width = targetImg.naturalWidth;
-      rawCanvas.height = targetImg.naturalHeight;
-      rawCanvas.getContext('2d')!.drawImage(targetImg, 0, 0);
+      rawCanvas.width = targetImg.naturalWidth * scaleUp;
+      rawCanvas.height = targetImg.naturalHeight * scaleUp;
+      rawCanvas.getContext('2d')!.drawImage(targetImg, 0, 0, rawCanvas.width, rawCanvas.height);
 
-      const enhancedCanvas = buildContrastEnhancedCanvas(targetImg);
+      const enhanced = buildContrastEnhancedCanvas(targetImg);
+      const enhancedScaled = document.createElement('canvas');
+      enhancedScaled.width = rawCanvas.width;
+      enhancedScaled.height = rawCanvas.height;
+      enhancedScaled.getContext('2d')!.drawImage(enhanced, 0, 0, enhancedScaled.width, enhancedScaled.height);
 
       const worker = await createWorker('eng', 1, {
         logger: (m) => {
@@ -272,10 +356,9 @@ export function ImageTextEditEngine() {
       });
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
 
-      // Pass 1: natural RGB; Pass 2: high-contrast channel-separated pass to catch colored text
       const [resRaw, resEnhanced] = await Promise.all([
         worker.recognize(rawCanvas, {}, { blocks: true, text: true }),
-        worker.recognize(enhancedCanvas, {}, { blocks: true, text: true }),
+        worker.recognize(enhancedScaled, {}, { blocks: true, text: true }),
       ]);
       await worker.terminate();
 
@@ -285,15 +368,22 @@ export function ImageTextEditEngine() {
           for (const para of block.paragraphs ?? []) {
             for (const line of para.lines ?? []) {
               const t = line.text.trim();
-              if (t && line.confidence > 25 && line.bbox.x1 - line.bbox.x0 > 6 && line.bbox.y1 - line.bbox.y0 > 6) {
-                rawLines.push({ text: t, bbox: line.bbox });
+              if (t && line.confidence > 20 && line.bbox.x1 - line.bbox.x0 > 6 && line.bbox.y1 - line.bbox.y0 > 6) {
+                rawLines.push({
+                  text: t,
+                  bbox: {
+                    x0: line.bbox.x0 / scaleUp,
+                    y0: line.bbox.y0 / scaleUp,
+                    x1: line.bbox.x1 / scaleUp,
+                    y1: line.bbox.y1 / scaleUp,
+                  },
+                });
               }
             }
           }
         }
       }
 
-      // Deduplicate overlapping lines from both passes (prefer longer/cleaner match)
       const merged: typeof rawLines = [];
       for (const cand of rawLines) {
         const overlaps = merged.find((existing) => {
@@ -307,18 +397,24 @@ export function ImageTextEditEngine() {
             (existing.bbox.x1 - existing.bbox.x0) * (existing.bbox.y1 - existing.bbox.y0),
             (cand.bbox.x1 - cand.bbox.x0) * (cand.bbox.y1 - cand.bbox.y0)
           );
-          return inter / Math.max(1, minArea) > 0.4;
+          return inter / Math.max(1, minArea) > 0.38;
         });
         if (!overlaps) merged.push(cand);
       }
 
       const detected: TextPatch[] = merged.map(({ text, bbox }) => {
         const { x0, y0, x1, y1 } = bbox;
-        const nx = Math.max(0, (x0 - 4) / rawCanvas.width);
-        const ny = Math.max(0, (y0 - 3) / rawCanvas.height);
-        const nw = Math.min(1 - nx, (x1 - x0 + 8) / rawCanvas.width);
-        const nh = Math.min(1 - ny, (y1 - y0 + 6) / rawCanvas.height);
-        const { bgColor, textColor, isUniformBg, isBoldLikely } = analyzeRegionStyle(targetImg, nx, ny, nw, nh);
+        const nx = Math.max(0, (x0 - 3) / targetImg.naturalWidth);
+        const ny = Math.max(0, (y0 - 2) / targetImg.naturalHeight);
+        const nw = Math.min(1 - nx, (x1 - x0 + 8) / targetImg.naturalWidth);
+        const nh = Math.min(1 - ny, (y1 - y0 + 4) / targetImg.naturalHeight);
+        const { bgColor, textColor, isUniformBg, fontWeight, estimatedFontPx } = analyzeRegionStyle(
+          targetImg,
+          nx,
+          ny,
+          nw,
+          nh
+        );
         return {
           id: crypto.randomUUID(),
           nx,
@@ -327,25 +423,28 @@ export function ImageTextEditEngine() {
           nh,
           originalText: text,
           text,
-          fontSizePx: Math.max(12, Math.round((y1 - y0) * 1.28)),
-          fontFamily: 'Arial, sans-serif',
-          bold: isBoldLikely,
+          fontSizePx: estimatedFontPx,
+          fontFamily: FONT_OPTIONS[0].value,
+          fontWeight,
           italic: false,
+          letterSpacingPx: 0,
           align: 'left',
           textColor,
           eraseMethod: isUniformBg ? 'solid' : 'inpaint',
           bgColor,
-          paddingPx: 7,
+          paddingPx: 2,
           offsetX: 0,
           offsetY: 0,
         };
       });
 
       if (detected.length === 0) {
-        setOcrStatus('No text auto-detected. Drag over any text directly on the image to edit it.');
+        setOcrStatus('No text auto-detected. Drag over any text on the image to edit it.');
       } else {
         setPatches(detected);
-        setOcrStatus(`Ready! Click directly on any highlighted text inside the image below to edit it inline (${detected.length} detected).`);
+        setOcrStatus(
+          `Detected ${detected.length} text block(s). Double-click any text to edit inline, or drag a selected block with your cursor to reposition it.`
+        );
       }
     } catch (err) {
       setOcrStatus(
@@ -376,7 +475,6 @@ export function ImageTextEditEngine() {
     c.width = 960;
     c.height = 540;
     const ctx = c.getContext('2d')!;
-
     const grad = ctx.createLinearGradient(0, 0, 960, 540);
     grad.addColorStop(0, '#0b1320');
     grad.addColorStop(1, '#0f2922');
@@ -405,7 +503,89 @@ export function ImageTextEditEngine() {
     await handleFiles([new File([blob], 'sample-invoice-text.png', { type: 'image/png' })]);
   };
 
-  // Render final image composition onto canvas
+  // Global mouse move/up for smooth cursor dragging & box edge resizing
+  useEffect(() => {
+    if (!interaction || !imgEl || !canvasRef.current) return;
+    const c = canvasRef.current;
+
+    const onMove = (e: MouseEvent) => {
+      const rect = c.getBoundingClientRect();
+      if (interaction.kind === 'create') {
+        const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        setInteraction({ ...interaction, cx, cy });
+      } else if (interaction.kind === 'move-text') {
+        const dx = (e.clientX - interaction.startClientX) / Math.max(0.05, canvasScale);
+        const dy = (e.clientY - interaction.startClientY) / Math.max(0.05, canvasScale);
+        updatePatch(interaction.id, {
+          offsetX: Math.round(interaction.origOffX + dx),
+          offsetY: Math.round(interaction.origOffY + dy),
+        });
+      } else if (interaction.kind === 'resize-right') {
+        const dNorm = (e.clientX - interaction.startClientX) / Math.max(1, rect.width);
+        updatePatch(interaction.id, { nw: Math.max(0.02, interaction.origNw + dNorm) });
+      } else if (interaction.kind === 'resize-left') {
+        const dNorm = (e.clientX - interaction.startClientX) / Math.max(1, rect.width);
+        const nextNx = Math.max(0, Math.min(interaction.origNx + interaction.origNw - 0.02, interaction.origNx + dNorm));
+        const nextNw = interaction.origNw - (nextNx - interaction.origNx);
+        updatePatch(interaction.id, { nx: nextNx, nw: nextNw });
+      }
+    };
+
+    const onUp = () => {
+      if (interaction.kind === 'create') {
+        const nx = Math.min(interaction.sx, interaction.cx);
+        const ny = Math.min(interaction.sy, interaction.cy);
+        const nw = Math.abs(interaction.cx - interaction.sx);
+        const nh = Math.abs(interaction.cy - interaction.sy);
+        if (nw >= 0.012 && nh >= 0.012) {
+          const { bgColor, textColor, isUniformBg, fontWeight, estimatedFontPx } = analyzeRegionStyle(
+            imgEl,
+            nx,
+            ny,
+            nw,
+            nh
+          );
+          const newId = crypto.randomUUID();
+          setPatches((prev) => [
+            ...prev,
+            {
+              id: newId,
+              nx,
+              ny,
+              nw,
+              nh,
+              originalText: '',
+              text: 'NEW TEXT',
+              fontSizePx: estimatedFontPx,
+              fontFamily: FONT_OPTIONS[0].value,
+              fontWeight,
+              italic: false,
+              letterSpacingPx: 0,
+              align: 'left',
+              textColor,
+              eraseMethod: isUniformBg ? 'solid' : 'inpaint',
+              bgColor,
+              paddingPx: 2,
+              offsetX: 0,
+              offsetY: 0,
+            },
+          ]);
+          setSelectedId(newId);
+          setEditingId(newId);
+        }
+      }
+      setInteraction(null);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [interaction, imgEl, canvasScale, updatePatch]);
+
   const renderComposition = useCallback(
     (includeGuides: boolean, activeInlineEditId: string | null) => {
       const canvas = canvasRef.current;
@@ -425,14 +605,15 @@ export function ImageTextEditEngine() {
         const ph = p.nh * ch + p.paddingPx * 2;
 
         const isCurrentlyTyping = p.id === activeInlineEditId;
-        const modified = p.text !== p.originalText || p.originalText === '' || isCurrentlyTyping;
+        const moved = p.offsetX !== 0 || p.offsetY !== 0;
+        const modified = p.text !== p.originalText || p.originalText === '' || isCurrentlyTyping || moved;
 
         if (modified) {
-          if (p.eraseMethod === 'solid' || p.eraseMethod === 'auto') {
+          if (p.eraseMethod === 'solid') {
             ctx.fillStyle = p.bgColor;
             ctx.fillRect(px, py, pw, ph);
           } else if (p.eraseMethod === 'inpaint') {
-            inpaintPatchBilinear(ctx, cw, ch, px, py, pw, ph);
+            inpaintHorizontalRows(ctx, cw, ch, px, py, pw, ph);
           } else if (p.eraseMethod === 'blur') {
             ctx.save();
             ctx.beginPath();
@@ -444,11 +625,13 @@ export function ImageTextEditEngine() {
             ctx.filter = 'none';
           }
 
-          // While user is actively typing in the floating inline input, omit canvas text so there is no double-text ghost
           if (!isCurrentlyTyping) {
             ctx.save();
             ctx.fillStyle = p.textColor;
-            ctx.font = `${p.italic ? 'italic ' : ''}${p.bold ? 'bold ' : ''}${p.fontSizePx}px ${p.fontFamily}`;
+            ctx.font = `${p.italic ? 'italic ' : ''}${p.fontWeight} ${p.fontSizePx}px ${p.fontFamily}`;
+            if ('letterSpacing' in ctx) {
+              (ctx as unknown as { letterSpacing: string }).letterSpacing = `${p.letterSpacingPx}px`;
+            }
             ctx.textBaseline = 'middle';
             ctx.textAlign = p.align;
             const anchorX =
@@ -466,34 +649,26 @@ export function ImageTextEditEngine() {
         }
       }
 
-      if (includeGuides && dragRect) {
+      if (includeGuides && interaction?.kind === 'create') {
         ctx.save();
         ctx.strokeStyle = '#34d399';
         ctx.lineWidth = Math.max(2, cw / 420);
         ctx.setLineDash([6, 4]);
         ctx.strokeRect(
-          Math.min(dragRect.sx, dragRect.cx) * cw,
-          Math.min(dragRect.sy, dragRect.cy) * ch,
-          Math.abs(dragRect.cx - dragRect.sx) * cw,
-          Math.abs(dragRect.cy - dragRect.sy) * ch
+          Math.min(interaction.sx, interaction.cx) * cw,
+          Math.min(interaction.sy, interaction.cy) * ch,
+          Math.abs(interaction.cx - interaction.sx) * cw,
+          Math.abs(interaction.cy - interaction.sy) * ch
         );
         ctx.restore();
       }
     },
-    [imgEl, patches, dragRect]
+    [imgEl, patches, interaction]
   );
 
   useEffect(() => {
     renderComposition(showGuides, editingId);
   }, [renderComposition, showGuides, editingId]);
-
-  const toNormPoint = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      nx: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      ny: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-    };
-  };
 
   const handleExport = () => {
     const canvas = canvasRef.current;
@@ -519,8 +694,8 @@ export function ImageTextEditEngine() {
       {!imgEl ? (
         <DropFileArea
           accept="image/*"
-          label="Drop any image — then click straight on the text inside it to edit directly"
-          sublabel="Auto-detects text on load · Click any word/line on the image to type inline · Or drag to add/replace text"
+          label="Drop any image — click text directly to drag/reposition, change font & size, or double-click to edit"
+          sublabel="Auto-detects fonts & colors · Drag text blocks with your cursor · Clean border-safe erase"
           onFiles={(fs) => void handleFiles(fs)}
         >
           <button
@@ -544,7 +719,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
               >
                 <ScanText className="w-3.5 h-3.5 text-[var(--accent-emerald)]" />
-                <span>{ocrBusy ? 'SCANNING_TEXT...' : 'RESCAN_TEXT_OCR'}</span>
+                <span>{ocrBusy ? 'SCANNING_TEXT...' : 'RESCAN_OCR'}</span>
               </button>
               <button
                 type="button"
@@ -552,33 +727,36 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer"
               >
                 {showGuides ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                <span>{showGuides ? 'BOXES_VISIBLE' : 'CLEAN_PREVIEW'}</span>
+                <span>{showGuides ? 'BOXES_ON' : 'CLEAN_PREVIEW'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
                   const id = crypto.randomUUID();
-                  const patch: TextPatch = {
-                    id,
-                    nx: 0.3,
-                    ny: 0.45,
-                    nw: 0.35,
-                    nh: 0.1,
-                    originalText: '',
-                    text: 'NEW TEXT',
-                    fontSizePx: Math.max(18, Math.round(imgEl.naturalHeight * 0.06)),
-                    fontFamily: 'Arial, sans-serif',
-                    bold: true,
-                    italic: false,
-                    align: 'left',
-                    textColor: '#10b981',
-                    eraseMethod: 'none',
-                    bgColor: '#ffffff',
-                    paddingPx: 4,
-                    offsetX: 0,
-                    offsetY: 0,
-                  };
-                  setPatches((prev) => [...prev, patch]);
+                  setPatches((prev) => [
+                    ...prev,
+                    {
+                      id,
+                      nx: 0.25,
+                      ny: 0.4,
+                      nw: 0.35,
+                      nh: 0.1,
+                      originalText: '',
+                      text: 'NEW TEXT',
+                      fontSizePx: Math.max(16, Math.round(imgEl.naturalHeight * 0.055)),
+                      fontFamily: FONT_OPTIONS[0].value,
+                      fontWeight: 400,
+                      italic: false,
+                      letterSpacingPx: 0,
+                      align: 'left',
+                      textColor: '#10b981',
+                      eraseMethod: 'none',
+                      bgColor: '#0b1017',
+                      paddingPx: 2,
+                      offsetX: 0,
+                      offsetY: 0,
+                    },
+                  ]);
                   setSelectedId(id);
                   setEditingId(id);
                 }}
@@ -617,79 +795,150 @@ export function ImageTextEditEngine() {
             </div>
           </div>
 
-          {/* Slim Inline Style Bar (appears whenever a text box on the image is selected/edited) */}
+          {/* Font, Weight, Size, Spacing, Color & Erase Controls Bar */}
           {selectedPatch && (
-            <div className="terminal-panel rounded-lg px-3 py-2 flex flex-wrap items-center gap-2 font-mono text-xs border border-[var(--accent-emerald)]/50">
-              <span className="text-[11px] text-[var(--accent-emerald)]">ACTIVE_TEXT:</span>
+            <div className="terminal-panel rounded-lg p-2.5 flex flex-wrap items-center gap-2 font-mono text-xs border border-[var(--accent-emerald)]/60">
+              <button
+                type="button"
+                onClick={() => setEditingId(selectedPatch.id)}
+                className="terminal-btn-primary inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>EDIT_TEXT</span>
+              </button>
+
               <select
+                aria-label="Font Family"
                 value={selectedPatch.fontFamily}
                 onChange={(e) => updatePatch(selectedPatch.id, { fontFamily: e.target.value })}
+                className="terminal-input px-2 py-1 rounded text-[11px] max-w-52"
+              >
+                {FONT_OPTIONS.map((f) => (
+                  <option key={f.label} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Font Weight"
+                value={selectedPatch.fontWeight}
+                onChange={(e) => updatePatch(selectedPatch.id, { fontWeight: Number(e.target.value) })}
                 className="terminal-input px-2 py-1 rounded text-[11px]"
               >
-                <option value="Arial, sans-serif">Arial / Sans</option>
-                <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
-                <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
-                <option value="Georgia, serif">Georgia Serif</option>
-                <option value="'Courier New', monospace">Courier New</option>
-                <option value="Impact, sans-serif">Impact Bold</option>
+                <option value={300}>300 Light</option>
+                <option value={400}>400 Regular</option>
+                <option value={500}>500 Medium</option>
+                <option value={600}>600 SemiBold</option>
+                <option value={700}>700 Bold</option>
+                <option value={800}>800 Heavy</option>
               </select>
+
               <label className="inline-flex items-center gap-1">
                 <span className="text-[10px] text-[var(--text-muted)]">SIZE</span>
+                <input
+                  type="range"
+                  min={8}
+                  max={160}
+                  value={selectedPatch.fontSizePx}
+                  onChange={(e) => updatePatch(selectedPatch.id, { fontSizePx: Number(e.target.value) })}
+                  className="w-20 accent-[var(--accent-emerald)]"
+                />
                 <input
                   type="number"
                   min={8}
                   max={300}
                   value={selectedPatch.fontSizePx}
                   onChange={(e) => updatePatch(selectedPatch.id, { fontSizePx: Math.max(8, Number(e.target.value)) })}
-                  className="terminal-input w-16 px-2 py-1 rounded text-[11px]"
+                  className="terminal-input w-14 px-1.5 py-1 rounded text-[11px]"
                 />
               </label>
-              <button
-                type="button"
-                onClick={() => updatePatch(selectedPatch.id, { bold: !selectedPatch.bold })}
-                className={`px-2 py-1 rounded border cursor-pointer ${selectedPatch.bold ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]' : 'terminal-btn-secondary'}`}
-              >
-                B
-              </button>
+
+              <label className="inline-flex items-center gap-1">
+                <span className="text-[10px] text-[var(--text-muted)]">TRACK</span>
+                <input
+                  type="number"
+                  min={-5}
+                  max={25}
+                  step={0.5}
+                  value={selectedPatch.letterSpacingPx}
+                  onChange={(e) => updatePatch(selectedPatch.id, { letterSpacingPx: Number(e.target.value) })}
+                  className="terminal-input w-14 px-1.5 py-1 rounded text-[11px]"
+                />
+              </label>
+
               <button
                 type="button"
                 onClick={() => updatePatch(selectedPatch.id, { italic: !selectedPatch.italic })}
-                className={`px-2 py-1 rounded border italic cursor-pointer ${selectedPatch.italic ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]' : 'terminal-btn-secondary'}`}
+                className={`px-2 py-1 rounded border italic cursor-pointer ${
+                  selectedPatch.italic
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                    : 'terminal-btn-secondary'
+                }`}
               >
                 I
               </button>
-              <input
-                type="color"
-                title="Text Color"
-                value={selectedPatch.textColor}
-                onChange={(e) => updatePatch(selectedPatch.id, { textColor: e.target.value })}
-                className="w-7 h-7 rounded cursor-pointer"
-              />
+
+              <label className="inline-flex items-center gap-1" title="Text Color">
+                <span className="text-[10px] text-[var(--text-muted)]">TXT</span>
+                <input
+                  type="color"
+                  value={selectedPatch.textColor}
+                  onChange={(e) => updatePatch(selectedPatch.id, { textColor: e.target.value })}
+                  className="w-7 h-7 rounded cursor-pointer"
+                />
+              </label>
+
               <select
+                aria-label="Erase Method"
                 value={selectedPatch.eraseMethod}
                 onChange={(e) => updatePatch(selectedPatch.id, { eraseMethod: e.target.value as EraseMethod })}
                 className="terminal-input px-2 py-1 rounded text-[11px]"
               >
-                <option value="solid">Clean Solid Erase</option>
-                <option value="inpaint">Gradient Perimeter Inpaint</option>
+                <option value="solid">Solid Fill Erase</option>
+                <option value="inpaint">Row Gradient Inpaint</option>
                 <option value="blur">Soft Blur</option>
-                <option value="none">Overlay Only</option>
+                <option value="none">No Erase</option>
               </select>
-              <label className="inline-flex items-center gap-1">
-                <span className="text-[10px] text-[var(--text-muted)]">X/Y</span>
+
+              {selectedPatch.eraseMethod === 'solid' && (
+                <label className="inline-flex items-center gap-1" title="Background Patch Color">
+                  <span className="text-[10px] text-[var(--text-muted)]">BG</span>
+                  <input
+                    type="color"
+                    value={selectedPatch.bgColor}
+                    onChange={(e) => updatePatch(selectedPatch.id, { bgColor: e.target.value })}
+                    className="w-7 h-7 rounded cursor-pointer"
+                  />
+                </label>
+              )}
+
+              <label className="inline-flex items-center gap-1" title="Erase Padding">
+                <span className="text-[10px] text-[var(--text-muted)]">PAD</span>
                 <input
                   type="number"
-                  value={selectedPatch.offsetX}
-                  onChange={(e) => updatePatch(selectedPatch.id, { offsetX: Number(e.target.value) })}
-                  className="terminal-input w-12 px-1.5 py-1 rounded text-[11px]"
-                />
-                <input
-                  type="number"
-                  value={selectedPatch.offsetY}
-                  onChange={(e) => updatePatch(selectedPatch.id, { offsetY: Number(e.target.value) })}
+                  min={0}
+                  max={30}
+                  value={selectedPatch.paddingPx}
+                  onChange={(e) => updatePatch(selectedPatch.id, { paddingPx: Number(e.target.value) })}
                   className="terminal-input w-12 px-1.5 py-1 rounded text-[11px]"
                 />
               </label>
+
+              <span className="text-[10px] text-[var(--text-muted)]">
+                POS({selectedPatch.offsetX},{selectedPatch.offsetY})
+              </span>
+
+              {(selectedPatch.offsetX !== 0 || selectedPatch.offsetY !== 0) && (
+                <button
+                  type="button"
+                  onClick={() => updatePatch(selectedPatch.id, { offsetX: 0, offsetY: 0 })}
+                  className="terminal-btn-secondary px-2 py-1 rounded text-[10px] cursor-pointer"
+                >
+                  RESET_POS
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -700,7 +949,7 @@ export function ImageTextEditEngine() {
                 className="ml-auto terminal-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded text-[var(--accent-danger)] cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>DELETE</span>
+                <span>DEL</span>
               </button>
             </div>
           )}
@@ -711,92 +960,124 @@ export function ImageTextEditEngine() {
             </div>
           )}
 
-          {/* Direct Interactive Image Canvas with Floating Click-to-Type Text Overlays */}
+          {/* Direct Interactive Image Canvas */}
           <div className="terminal-panel rounded-lg p-3 bg-[var(--bg-input)] flex flex-col items-center">
             <div className="relative inline-block max-w-full select-none">
               <canvas
                 ref={canvasRef}
                 onMouseDown={(e) => {
-                  // Clicking blank canvas commits any open inline editor & starts manual drag selection
                   setEditingId(null);
                   setSelectedId(null);
-                  const pt = toNormPoint(e);
-                  setDragRect({ sx: pt.nx, sy: pt.ny, cx: pt.nx, cy: pt.ny });
-                }}
-                onMouseMove={(e) => {
-                  if (!dragRect) return;
-                  const pt = toNormPoint(e);
-                  setDragRect({ ...dragRect, cx: pt.nx, cy: pt.ny });
-                }}
-                onMouseUp={() => {
-                  if (!dragRect || !imgEl) return;
-                  const nx = Math.min(dragRect.sx, dragRect.cx);
-                  const ny = Math.min(dragRect.sy, dragRect.cy);
-                  const nw = Math.abs(dragRect.cx - dragRect.sx);
-                  const nh = Math.abs(dragRect.cy - dragRect.sy);
-                  setDragRect(null);
-                  if (nw < 0.012 || nh < 0.012) return;
-
-                  const { bgColor, textColor, isUniformBg, isBoldLikely } = analyzeRegionStyle(imgEl, nx, ny, nw, nh);
-                  const newId = crypto.randomUUID();
-                  const newPatch: TextPatch = {
-                    id: newId,
-                    nx,
-                    ny,
-                    nw,
-                    nh,
-                    originalText: '',
-                    text: 'TYPE TEXT',
-                    fontSizePx: Math.max(12, Math.round(nh * imgEl.naturalHeight * 1.05)),
-                    fontFamily: 'Arial, sans-serif',
-                    bold: isBoldLikely,
-                    italic: false,
-                    align: 'left',
-                    textColor,
-                    eraseMethod: isUniformBg ? 'solid' : 'inpaint',
-                    bgColor,
-                    paddingPx: 7,
-                    offsetX: 0,
-                    offsetY: 0,
-                  };
-                  setPatches((prev) => [...prev, newPatch]);
-                  setSelectedId(newId);
-                  setEditingId(newId);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                  setInteraction({ kind: 'create', sx: nx, sy: ny, cx: nx, cy: ny });
                 }}
                 className="block w-auto h-auto max-w-full max-h-[68vh] object-contain cursor-crosshair rounded"
               />
 
-              {/* Direct Clickable Hit-Boxes Right Over Detected/Placed Text on the Image */}
+              {/* Direct Click/Drag/Resize Overlays over Detected/Created Text Blocks */}
               {patches.map((p) => {
                 const isEditing = p.id === editingId;
                 const isSelected = p.id === selectedId;
                 if (isEditing) return null;
+
+                const cw = imgEl.naturalWidth || 1;
+                const ch = imgEl.naturalHeight || 1;
                 const ratio = p.originalText ? p.text.length / Math.max(1, p.originalText.length) : 1;
                 const hitW = Math.min((1 - p.nx) * 100, Math.max(p.nw * 100, p.nw * 100 * ratio));
+                // Overlay box moves visually with offsetX/offsetY so cursor dragging stays locked to the text block!
+                const leftPct = Math.max(0, Math.min(95, (p.nx + p.offsetX / cw) * 100));
+                const topPct = Math.max(0, Math.min(95, (p.ny + p.offsetY / ch) * 100));
+
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    title="Click directly to edit this text on the image"
-                    onClick={(e) => {
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${hitW}%`,
+                      height: `${p.nh * 100}%`,
+                    }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setSelectedId(p.id);
+                      // Start dragging text block position immediately with cursor
+                      setInteraction({
+                        kind: 'move-text',
+                        id: p.id,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        origOffX: p.offsetX,
+                        origOffY: p.offsetY,
+                      });
+                    }}
+                    onDoubleClick={(e) => {
                       e.stopPropagation();
                       setSelectedId(p.id);
                       setEditingId(p.id);
                     }}
-                    style={{
-                      left: `${p.nx * 100}%`,
-                      top: `${p.ny * 100}%`,
-                      width: `${hitW}%`,
-                      height: `${p.nh * 100}%`,
-                    }}
-                    className={`absolute cursor-text rounded-sm transition ${
-                      showGuides
-                        ? isSelected
-                          ? 'border-2 border-[var(--accent-amber)] bg-[var(--accent-amber)]/10'
-                          : 'border border-dashed border-[var(--accent-emerald)]/70 hover:border-solid hover:border-[var(--accent-emerald-bright)] hover:bg-[var(--accent-emerald)]/10'
-                        : 'border border-transparent hover:border-[var(--accent-emerald)]/60'
+                    title="Drag to move position · Double-click (or click EDIT_TEXT) to type inline"
+                    className={`absolute rounded-sm transition-colors ${
+                      isSelected
+                        ? 'cursor-move border-2 border-[var(--accent-amber)] bg-[var(--accent-amber)]/10 z-10'
+                        : showGuides
+                          ? 'cursor-pointer border border-dashed border-[var(--accent-emerald)]/70 hover:border-solid hover:border-[var(--accent-emerald-bright)] hover:bg-[var(--accent-emerald)]/10'
+                          : 'cursor-pointer border border-transparent hover:border-[var(--accent-emerald)]/60'
                     }`}
-                  />
+                  >
+                    {isSelected && (
+                      <>
+                        {/* Floating Quick Pill right above selected block: Move + Inline Edit */}
+                        <div
+                          onMouseDown={(e) => e.stopPropagation()}
+                          className="absolute -top-6 left-0 flex items-center gap-1 bg-[var(--bg-surface)] border border-[var(--accent-amber)] rounded px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)] whitespace-nowrap shadow z-30"
+                        >
+                          <Move className="w-2.5 h-2.5 text-[var(--accent-amber)]" />
+                          <span>DRAG</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingId(p.id);
+                            }}
+                            className="ml-1 px-1 rounded bg-[var(--accent-emerald)] text-[#03150d] font-bold cursor-pointer"
+                          >
+                            TYPE
+                          </button>
+                        </div>
+
+                        {/* Left & Right Erase-Width Resize Handles */}
+                        <div
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            setInteraction({
+                              kind: 'resize-left',
+                              id: p.id,
+                              startClientX: e.clientX,
+                              origNx: p.nx,
+                              origNw: p.nw,
+                            });
+                          }}
+                          title="Drag left edge to adjust erase width"
+                          className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-2.5 h-4 bg-[var(--accent-amber)] rounded-sm cursor-ew-resize"
+                        />
+                        <div
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            setInteraction({
+                              kind: 'resize-right',
+                              id: p.id,
+                              startClientX: e.clientX,
+                              origNw: p.nw,
+                            });
+                          }}
+                          title="Drag right edge to expand/shrink erase width"
+                          className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-4 bg-[var(--accent-amber)] rounded-sm cursor-ew-resize"
+                        />
+                      </>
+                    )}
+                  </div>
                 );
               })}
 
@@ -815,14 +1096,15 @@ export function ImageTextEditEngine() {
                   }}
                   onBlur={() => setEditingId(null)}
                   style={{
-                    left: `${editingPatch.nx * 100}%`,
-                    top: `${editingPatch.ny * 100}%`,
+                    left: `${Math.max(0, (editingPatch.nx + editingPatch.offsetX / (imgEl.naturalWidth || 1)) * 100)}%`,
+                    top: `${Math.max(0, (editingPatch.ny + editingPatch.offsetY / (imgEl.naturalHeight || 1)) * 100)}%`,
                     minWidth: `${Math.max(18, editingPatch.nw * 100)}%`,
                     minHeight: `${editingPatch.nh * 100}%`,
-                    fontSize: `${Math.max(12, editingPatch.fontSizePx * canvasScale)}px`,
+                    fontSize: `${Math.max(11, editingPatch.fontSizePx * canvasScale)}px`,
                     fontFamily: editingPatch.fontFamily,
-                    fontWeight: editingPatch.bold ? 700 : 400,
+                    fontWeight: editingPatch.fontWeight,
                     fontStyle: editingPatch.italic ? 'italic' : 'normal',
+                    letterSpacing: `${editingPatch.letterSpacingPx * canvasScale}px`,
                     color: editingPatch.textColor,
                     backgroundColor:
                       editingPatch.eraseMethod === 'none'
@@ -837,8 +1119,8 @@ export function ImageTextEditEngine() {
               )}
             </div>
 
-            <div className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
-              Click any text directly inside the image to edit it inline (press <kbd className="px-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">Enter</kbd> when done), or drag across any missed text area to edit it.
+            <div className="mt-2 font-mono text-[11px] text-[var(--text-muted)] text-center">
+              <strong>Click &amp; drag</strong> any text block to move its position with your cursor · <strong>Double-click</strong> (or click <code>TYPE</code>) to edit text directly on the image · Drag side handles to widen/narrow the erase box · Arrow keys nudge 1px.
             </div>
           </div>
         </div>
