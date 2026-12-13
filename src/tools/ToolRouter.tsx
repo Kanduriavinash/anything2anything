@@ -13,6 +13,9 @@ const ImageCutoutEngine = lazy(() =>
 const ImageSuiteEngine = lazy(() =>
   import('./engines/ImageSuiteEngine').then((m) => ({ default: m.ImageSuiteEngine }))
 );
+const ImageTextEditEngine = lazy(() =>
+  import('./engines/ImageTextEditEngine').then((m) => ({ default: m.ImageTextEditEngine }))
+);
 const PdfMergeOrganizeEngine = lazy(() =>
   import('./engines/PdfMergeOrganizeEngine').then((m) => ({ default: m.PdfMergeOrganizeEngine }))
 );
@@ -66,6 +69,8 @@ function renderEngine(tool: ToolDefinition) {
       return <ImageCutoutEngine key={tool.slug} mode={tool.mode} />;
     case 'image-suite':
       return <ImageSuiteEngine key={tool.slug} mode={tool.mode} />;
+    case 'image-text-edit':
+      return <ImageTextEditEngine key={tool.slug} />;
     case 'pdf-organize':
       return <PdfMergeOrganizeEngine key={tool.slug} mode={tool.mode} />;
     case 'pdf-studio':

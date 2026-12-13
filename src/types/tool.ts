@@ -17,6 +17,7 @@ export type EngineId =
   | 'photo-editor'
   | 'image-cutout'
   | 'image-suite'
+  | 'image-text-edit'
   | 'pdf-organize'
   | 'pdf-studio'
   | 'json-studio'

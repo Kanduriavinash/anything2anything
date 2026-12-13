@@ -11,6 +11,7 @@ import { HOME_FAQS } from '../data/guides';
 const COUNTS = getCategoryCounts();
 const QUICK_ACTION_SLUGS = [
   'image-compress',
+  'edit-image-text',
   'pdf-merge',
   'pdf-studio',
   'json-studio',
@@ -21,7 +22,6 @@ const QUICK_ACTION_SLUGS = [
   'invoice-generator',
   'password-generator',
   'audio-trimmer',
-  'screen-recorder',
 ];
 
 export function HomePage() {

@@ -215,6 +215,7 @@ export function getRecommendedSlugsForKind(kind: HandoffFileRecord['detectedKind
     case 'image':
       return [
         'image-compress',
+        'edit-image-text',
         'photo-editor',
         'remove-background',
         'image-resize',

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Download, FlipHorizontal, FlipVertical, RotateCcw, RotateCw, Sparkles, Undo2 } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
 import { downloadBlob, loadImageFromFile, stripExt } from '../../utils/download';
@@ -773,6 +774,12 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                 <div>
                   <label className="block text-[10px] text-[var(--text-muted)]">FONT_SCALE ({fontSizePct}%)</label>
                   <input type="range" min={2} max={14} value={fontSizePct} onChange={(e) => setFontSizePct(Number(e.target.value))} className="w-full accent-[var(--accent-emerald)]" />
+                </div>
+                <div className="pt-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
+                  Want to erase &amp; replace existing text baked into the image?{' '}
+                  <Link to="/tools/edit-image-text" className="text-[var(--accent-emerald-bright)] hover:underline">
+                    Open Edit Text in Image →
+                  </Link>
                 </div>
               </div>
             )}
