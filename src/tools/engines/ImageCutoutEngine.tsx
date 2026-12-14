@@ -78,10 +78,14 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
   const handleFiles = useCallback(async (files: File[]) => {
     const f = files[0];
     if (!f) return;
-    const loaded = await loadImageFromFile(f);
-    setFileName(f.name);
-    setImgEl(loaded);
-    setSeedPoint({ x: 2, y: 2 });
+    try {
+      const loaded = await loadImageFromFile(f);
+      setFileName(f.name);
+      setImgEl(loaded);
+      setSeedPoint({ x: 2, y: 2 });
+    } catch {
+      // ignore unsupported/corrupted file
+    }
   }, []);
 
   useEffect(() => {
@@ -98,12 +102,17 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
     const imgData = ctx.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    const kr = parseInt(keyHex.slice(1, 3), 16) || 255;
-    const kg = parseInt(keyHex.slice(3, 5), 16) || 255;
-    const kb = parseInt(keyHex.slice(5, 7), 16) || 255;
+    const parseHexChan = (slice: string) => {
+      const v = parseInt(slice, 16);
+      return Number.isNaN(v) ? 255 : v;
+    };
+    const kr = parseHexChan(keyHex.slice(1, 3));
+    const kg = parseHexChan(keyHex.slice(3, 5));
+    const kb = parseHexChan(keyHex.slice(5, 7));
 
     if (cutoutMode === 'signature') {
       for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
         const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         if (lum >= tolerance) {
           d[i + 3] = 0;

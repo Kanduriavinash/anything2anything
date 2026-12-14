@@ -26,8 +26,11 @@ function bytesMatch(bytes: Uint8Array, signature: number[], offset = 0): boolean
 export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecord> {
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';
   const mime = file.type.toLowerCase();
+  const sampleText = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 8192));
+  const looksText = !sampleText.includes('\u0000');
 
   let detectedKind: HandoffFileRecord['detectedKind'] = 'binary';
   let detectedLabel = 'Binary / Generic File';
@@ -43,7 +46,7 @@ export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecor
   } else if (bytesMatch(bytes, [0xff, 0xd8, 0xff])) {
     detectedKind = 'image';
     detectedLabel = 'JPEG Image';
-  } else if (bytesMatch(bytes, [0x47, 0x49, 0x46, 0x38])) {
+  } else if (bytesMatch(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || bytesMatch(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) {
     detectedKind = 'image';
     detectedLabel = 'GIF Image';
   } else if (
@@ -52,10 +55,13 @@ export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecor
   ) {
     detectedKind = 'image';
     detectedLabel = 'WebP Image';
-  } else if (bytesMatch(bytes, [0x42, 0x4d])) {
+  } else if (bytesMatch(bytes, [0x42, 0x4d]) && bytes.length >= 14 && bytes[6] === 0 && bytes[7] === 0 && !looksText) {
     detectedKind = 'image';
     detectedLabel = 'BMP Bitmap Image';
-  } else if (bytesMatch(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+  } else if (
+    bytesMatch(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+    bytesMatch(bytes, [0x50, 0x4b, 0x05, 0x06])
+  ) {
     detectedKind = 'zip';
     detectedLabel = ext === 'docx' || ext === 'xlsx' || ext === 'pptx'
       ? `Office / ZIP Archive (.${ext})`
@@ -67,8 +73,8 @@ export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecor
     detectedKind = 'audio';
     detectedLabel = 'WAV PCM Audio';
   } else if (
-    bytesMatch(bytes, [0x49, 0x44, 0x33]) ||
-    bytesMatch(bytes, [0xff, 0xfb]) ||
+    (bytesMatch(bytes, [0x49, 0x44, 0x33]) && bytes.length >= 10 && bytes[3] >= 2 && bytes[3] <= 4 && !looksText) ||
+    (bytesMatch(bytes, [0xff, 0xfb]) && !looksText) ||
     bytesMatch(bytes, [0x4f, 0x67, 0x67, 0x53]) ||
     bytesMatch(bytes, [0x66, 0x4c, 0x61, 0x43]) ||
     mime.startsWith('audio/')
@@ -80,49 +86,54 @@ export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecor
     bytesMatch(bytes, [0x66, 0x74, 0x79, 0x70], 4) ||
     mime.startsWith('video/')
   ) {
-    detectedKind = 'video';
-    detectedLabel = `Video Container (${ext.toUpperCase() || mime || 'VIDEO'})`;
+    const isM4a = bytesMatch(bytes, [0x4d, 0x34, 0x41, 0x20], 8) || ext === 'm4a';
+    detectedKind = isM4a ? 'audio' : 'video';
+    detectedLabel = isM4a
+      ? 'M4A Audio Container'
+      : `Video Container (${ext.toUpperCase() || mime || 'VIDEO'})`;
   } else if (mime.startsWith('image/')) {
     detectedKind = 'image';
     detectedLabel = `Image (${ext.toUpperCase() || mime})`;
   } else {
     // Text heuristics on first 8KB
-    const sample = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 8192));
-    const trimmed = sample.trimStart();
-    const looksText = !sample.includes('\u0000');
+    const trimmed = sampleText.trimStart();
 
     if (ext === 'dxf' || (trimmed.startsWith('0\nSECTION') || trimmed.startsWith('0\r\nSECTION'))) {
       detectedKind = 'dxf';
       detectedLabel = 'AutoCAD ASCII DXF Drawing';
-      textPreview = sample.slice(0, 600);
-    } else if (ext === 'svg' || trimmed.startsWith('<svg') || (trimmed.startsWith('<?xml') && sample.includes('<svg'))) {
+      textPreview = sampleText.slice(0, 600);
+    } else if (ext === 'svg' || trimmed.startsWith('<svg') || (trimmed.startsWith('<?xml') && sampleText.includes('<svg'))) {
       detectedKind = 'svg';
       detectedLabel = 'SVG Vector Graphic';
-      textPreview = sample.slice(0, 600);
-    } else if (
-      ext === 'json' ||
-      ext === 'jsonl' ||
-      (looksText && (trimmed.startsWith('{') || trimmed.startsWith('[')))
-    ) {
-      detectedKind = 'json';
-      detectedLabel = ext === 'jsonl' ? 'JSON Lines (.jsonl)' : 'JSON Data';
-      textPreview = sample.slice(0, 600);
+      textPreview = sampleText.slice(0, 600);
     } else if (ext === 'csv' || ext === 'tsv') {
       detectedKind = 'csv';
       detectedLabel = ext === 'tsv' ? 'TSV Tabular Data' : 'CSV Tabular Data';
-      textPreview = sample.slice(0, 600);
+      textPreview = sampleText.slice(0, 600);
     } else if (ext === 'yaml' || ext === 'yml') {
       detectedKind = 'yaml';
       detectedLabel = 'YAML Configuration';
-      textPreview = sample.slice(0, 600);
+      textPreview = sampleText.slice(0, 600);
     } else if (ext === 'md' || ext === 'markdown') {
       detectedKind = 'markdown';
       detectedLabel = 'Markdown Document';
-      textPreview = sample.slice(0, 600);
+      textPreview = sampleText.slice(0, 600);
+    } else if (ext === 'toml' || ext === 'ini') {
+      detectedKind = 'text';
+      detectedLabel = `Config File (.${ext})`;
+      textPreview = sampleText.slice(0, 600);
+    } else if (
+      ext === 'json' ||
+      ext === 'jsonl' ||
+      (looksText && !ext && (trimmed.startsWith('{') || trimmed.startsWith('[')))
+    ) {
+      detectedKind = 'json';
+      detectedLabel = ext === 'jsonl' ? 'JSON Lines (.jsonl)' : 'JSON Data';
+      textPreview = sampleText.slice(0, 600);
     } else if (looksText || mime.startsWith('text/')) {
       detectedKind = 'text';
       detectedLabel = ext ? `Text / Code (.${ext})` : 'Plain Text';
-      textPreview = sample.slice(0, 600);
+      textPreview = sampleText.slice(0, 600);
     }
   }
 
@@ -139,70 +150,94 @@ export async function inspectAndDetectFile(file: File): Promise<HandoffFileRecor
   };
 }
 
-export async function stageHandoffFile(record: HandoffFileRecord): Promise<void> {
+// Short-lived in-flight cache prevents React StrictMode double-mount from dropping staged handoffs
+let pendingConsume: Promise<HandoffFileRecord | null> | null = null;
+
+export async function stageHandoffFile(record: HandoffFileRecord): Promise<boolean> {
+  pendingConsume = null;
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(record, ACTIVE_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
-    db.close();
+    return true;
   } catch {
-    // Graceful fallback if IndexedDB disabled
+    return false;
+  } finally {
+    db?.close();
   }
 }
 
-export async function consumeHandoffFile(): Promise<HandoffFileRecord | null> {
-  try {
-    const db = await openDb();
-    const record = await new Promise<HandoffFileRecord | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const getReq = store.get(ACTIVE_KEY);
-      getReq.onsuccess = () => {
-        const val = (getReq.result as HandoffFileRecord | undefined) ?? null;
-        if (val) store.delete(ACTIVE_KEY);
-        resolve(val);
-      };
-      getReq.onerror = () => reject(getReq.error);
-    });
-    db.close();
-    return record;
-  } catch {
-    return null;
-  }
+export function consumeHandoffFile(): Promise<HandoffFileRecord | null> {
+  if (pendingConsume) return pendingConsume;
+  pendingConsume = (async () => {
+    let db: IDBDatabase | null = null;
+    try {
+      db = await openDb();
+      const record = await new Promise<HandoffFileRecord | null>((resolve, reject) => {
+        let val: HandoffFileRecord | null = null;
+        const tx = db!.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const getReq = store.get(ACTIVE_KEY);
+        getReq.onsuccess = () => {
+          val = (getReq.result as HandoffFileRecord | undefined) ?? null;
+          if (val) store.delete(ACTIVE_KEY);
+        };
+        getReq.onerror = () => reject(getReq.error);
+        tx.oncomplete = () => resolve(val);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return record;
+    } catch {
+      return null;
+    } finally {
+      db?.close();
+    }
+  })();
+  setTimeout(() => {
+    pendingConsume = null;
+  }, 400);
+  return pendingConsume;
 }
 
 export async function peekHandoffFile(): Promise<HandoffFileRecord | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
-    const record = await new Promise<HandoffFileRecord | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
+    db = await openDb();
+    return await new Promise<HandoffFileRecord | null>((resolve, reject) => {
+      const tx = db!.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(ACTIVE_KEY);
       req.onsuccess = () => resolve((req.result as HandoffFileRecord | undefined) ?? null);
       req.onerror = () => reject(req.error);
     });
-    db.close();
-    return record;
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function clearHandoffStorage(): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
-    db.close();
   } catch {
     // ignore
+  } finally {
+    db?.close();
   }
 }
 

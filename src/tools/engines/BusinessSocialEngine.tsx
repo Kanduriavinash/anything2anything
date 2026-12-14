@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { Download, Plus, Printer, Trash2 } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
 import { downloadBlob, downloadBytes } from '../../utils/download';
+import { sanitizeForPdfFont } from '../../utils/pdfUtils';
 import { STORAGE_KEYS } from '../../utils/storage';
 
 type BizSocialTab = 'invoice' | 'biz-calc' | 'social-img' | 'social-copy';
@@ -43,7 +44,19 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
   const [tab, setTab] = useState<BizSocialTab>(() => resolveBizTab(mode));
 
   // Invoice / Doc Generator
-  const [docType, setDocType] = useState(mode.toUpperCase());
+  const docTypeMap: Record<string, string> = {
+    invoice: 'INVOICE',
+    receipt: 'RECEIPT',
+    quote: 'QUOTE',
+    po: 'PURCHASE ORDER',
+    proforma: 'PROFORMA',
+    bill: 'INVOICE',
+    expense: 'EXPENSE REPORT',
+    'packing-slip': 'PACKING SLIP',
+    'credit-note': 'CREDIT NOTE',
+  };
+  const [docType, setDocType] = useState(docTypeMap[mode] ?? 'INVOICE');
+  const [invoiceStatus, setInvoiceStatus] = useState('');
   const [docNumber, setDocNumber] = useState('INV-2026-0042');
   const [fromOrg, setFromOrg] = useState('anything2anything Studio\n127.0.0.1 Localhost Ave');
   const [billTo, setBillTo] = useState('Acme Engineering LLC\nClient Ops Dept');
@@ -113,55 +126,107 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
   const grandTotal = subtotal - discountAmt + taxAmt + shipping;
 
   const downloadInvoicePdf = async () => {
-    const doc = await PDFDocument.create();
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-    const regular = await doc.embedFont(StandardFonts.Helvetica);
+    try {
+      setInvoiceStatus('');
+      const doc = await PDFDocument.create();
+      const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+      const regular = await doc.embedFont(StandardFonts.Helvetica);
+      let replacedChars = 0;
+      const safeStr = (s: string) => {
+        const res = sanitizeForPdfFont(s, regular);
+        replacedChars += res.replaced;
+        return res.safe;
+      };
+      const wrapLine = (text: string, maxChars: number): string[] => {
+        const out: string[] = [];
+        for (const para of text.split(/\r?\n/)) {
+          const chunks = para.match(new RegExp(`.{1,${maxChars}}(\\s|$)|.{1,${maxChars}}`, 'g')) ?? [''];
+          chunks.forEach((c) => out.push(c.trimEnd()));
+        }
+        return out;
+      };
+      const drawTableHeader = (pg: ReturnType<typeof doc.addPage>, topY: number) => {
+        pg.drawRectangle({ x: 48, y: topY - 6, width: 500, height: 22, color: rgb(0.92, 0.96, 0.94) });
+        pg.drawText('Description', { x: 54, y: topY, size: 10, font: bold });
+        pg.drawText(safeStr(qtyLabel), { x: 328, y: topY, size: 10, font: bold });
+        if (!hidePrices) {
+          pg.drawText('Price', { x: 392, y: topY, size: 10, font: bold });
+          pg.drawText('Amount', { x: 472, y: topY, size: 10, font: bold });
+        }
+        return topY - 24;
+      };
 
-    let page = doc.addPage([595.28, 841.89]);
-    let y = 790;
-    page.drawText(`${docType.toUpperCase()} #${docNumber}`, { x: 48, y, size: 18, font: bold, color: rgb(0.05, 0.25, 0.18) });
-    y -= 28;
-    page.drawText(`FROM: ${fromOrg.replace(/\n/g, ' | ')}`, { x: 48, y, size: 10, font: regular });
-    y -= 16;
-    page.drawText(`TO: ${billTo.replace(/\n/g, ' | ')}`, { x: 48, y, size: 10, font: regular });
-    y -= 28;
-
-    page.drawRectangle({ x: 48, y: y - 6, width: 500, height: 22, color: rgb(0.92, 0.96, 0.94) });
-    page.drawText('Description', { x: 54, y, size: 10, font: bold });
-    page.drawText(qtyLabel, { x: 340, y, size: 10, font: bold });
-    if (!hidePrices) {
-      page.drawText('Price', { x: 405, y, size: 10, font: bold });
-      page.drawText('Amount', { x: 480, y, size: 10, font: bold });
-    }
-    y -= 24;
-
-    for (const item of items) {
-      if (y < 90) {
-        page = doc.addPage([595.28, 841.89]);
-        y = 790;
-      }
-      page.drawText(item.desc.slice(0, 48), { x: 54, y, size: 10, font: regular });
-      page.drawText(String(item.qty), { x: 340, y, size: 10, font: regular });
-      if (!hidePrices) {
-        page.drawText(`${currency} ${item.price.toFixed(2)}`, { x: 405, y, size: 10, font: regular });
-        page.drawText(`${currency} ${(item.qty * item.price).toFixed(2)}`, { x: 480, y, size: 10, font: regular });
-      }
-      y -= 20;
-    }
-
-    if (!hidePrices) {
-      y -= 14;
-      page.drawText(`Subtotal: ${currency} ${subtotal.toFixed(2)}`, { x: 390, y, size: 10, font: regular });
+      let page = doc.addPage([595.28, 841.89]);
+      let y = 790;
+      page.drawText(`${safeStr(docType.toUpperCase())} #${safeStr(docNumber)}`, { x: 48, y, size: 18, font: bold, color: rgb(0.05, 0.25, 0.18) });
+      y -= 28;
+      page.drawText(`FROM: ${safeStr(fromOrg.replace(/\n/g, ' | '))}`, { x: 48, y, size: 10, font: regular });
       y -= 16;
-      page.drawText(`Tax (${taxPct}%): ${currency} ${taxAmt.toFixed(2)}`, { x: 390, y, size: 10, font: regular });
-      y -= 18;
-      page.drawText(`TOTAL: ${currency} ${grandTotal.toFixed(2)}`, { x: 390, y, size: 13, font: bold, color: rgb(0.05, 0.45, 0.3) });
+      page.drawText(`TO: ${safeStr(billTo.replace(/\n/g, ' | '))}`, { x: 48, y, size: 10, font: regular });
+      y -= 28;
+
+      y = drawTableHeader(page, y);
+
+      for (const item of items) {
+        const descLines = wrapLine(safeStr(item.desc), 40);
+        const rowHeight = Math.max(20, descLines.length * 14 + 6);
+        if (y - rowHeight < 64) {
+          page = doc.addPage([595.28, 841.89]);
+          y = drawTableHeader(page, 790);
+        }
+        descLines.forEach((dl, li) => {
+          page.drawText(dl, { x: 54, y: y - li * 14, size: 9.5, font: regular });
+        });
+        page.drawText(String(item.qty), { x: 328, y, size: 9.5, font: regular });
+        if (!hidePrices) {
+          page.drawText(safeStr(`${currency} ${item.price.toFixed(2)}`), { x: 392, y, size: 9, font: regular });
+          page.drawText(safeStr(`${currency} ${(item.qty * item.price).toFixed(2)}`), { x: 472, y, size: 9, font: regular });
+        }
+        y -= rowHeight;
+      }
+
+      const noteLines = notes.trim() ? wrapLine(safeStr(notes), 92) : [];
+      const totalsNeeded = (hidePrices ? 0 : 96) + noteLines.length * 13 + 36;
+      if (y - totalsNeeded < 40) {
+        page = doc.addPage([595.28, 841.89]);
+        y = 780;
+      }
+
+      if (!hidePrices) {
+        y -= 10;
+        page.drawText(safeStr(`Subtotal: ${currency} ${subtotal.toFixed(2)}`), { x: 370, y, size: 10, font: regular });
+        y -= 16;
+        if (discountPct !== 0) {
+          page.drawText(safeStr(`Discount (${discountPct}%): -${currency} ${discountAmt.toFixed(2)}`), { x: 370, y, size: 10, font: regular });
+          y -= 16;
+        }
+        page.drawText(safeStr(`Tax (${taxPct}%): ${currency} ${taxAmt.toFixed(2)}`), { x: 370, y, size: 10, font: regular });
+        y -= 16;
+        if (shipping !== 0) {
+          page.drawText(safeStr(`Shipping: ${currency} ${shipping.toFixed(2)}`), { x: 370, y, size: 10, font: regular });
+          y -= 18;
+        }
+        page.drawText(safeStr(`TOTAL: ${currency} ${grandTotal.toFixed(2)}`), { x: 370, y, size: 12.5, font: bold, color: rgb(0.05, 0.45, 0.3) });
+      }
+
+      if (noteLines.length > 0) {
+        y -= 30;
+        noteLines.forEach((nl, ni) => {
+          if (y - ni * 13 < 36) {
+            page = doc.addPage([595.28, 841.89]);
+            y = 780 + ni * 13;
+          }
+          page.drawText(nl, { x: 48, y: y - ni * 13, size: 9, font: regular, color: rgb(0.35, 0.4, 0.45) });
+        });
+      }
+
+      downloadBytes(await doc.save(), `${docNumber.toLowerCase()}.pdf`, 'application/pdf');
+      if (replacedChars > 0) {
+        setInvoiceStatus(`Downloaded PDF (${replacedChars} non-Latin symbol(s) like "₹" replaced with "?" for standard PDF font).`);
+      }
+    } catch (err) {
+      setInvoiceStatus(`Error generating PDF: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
-
-    y -= 32;
-    page.drawText(notes.slice(0, 95), { x: 48, y, size: 9, font: regular, color: rgb(0.35, 0.4, 0.45) });
-
-    downloadBytes(await doc.save(), `${docNumber.toLowerCase()}.pdf`, 'application/pdf');
   };
 
   // Render social canvas
@@ -225,18 +290,38 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
   }, [tab, presetId, headline, subtitle, bgTheme, textScale, roundAvatar, uploadedPhoto]);
 
   const threadChunks = useMemo(() => {
-    const words = socialText.split(/\s+/);
+    const LIMIT = 265;
+    const paragraphs = socialText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
     const posts: string[] = [];
     let cur = '';
-    for (const w of words) {
-      if (`${cur} ${w}`.trim().length > 265) {
-        posts.push(cur.trim());
-        cur = w;
-      } else {
-        cur = `${cur} ${w}`.trim();
+    const flush = () => {
+      if (cur.trim()) posts.push(cur.trim());
+      cur = '';
+    };
+    const pushToken = (tok: string, sep: string) => {
+      if (!tok) return;
+      if (tok.length > LIMIT) {
+        flush();
+        for (let i = 0; i < tok.length; i += LIMIT) {
+          posts.push(tok.slice(i, i + LIMIT));
+        }
+        return;
       }
-    }
-    if (cur) posts.push(cur);
+      const next = cur ? `${cur}${sep}${tok}` : tok;
+      if (next.length > LIMIT) {
+        flush();
+        cur = tok;
+      } else {
+        cur = next;
+      }
+    };
+    paragraphs.forEach((para, pIdx) => {
+      const words = para.split(/\s+/).filter(Boolean);
+      words.forEach((w, wIdx) => {
+        pushToken(w, pIdx > 0 && wIdx === 0 && cur ? '\n\n' : ' ');
+      });
+    });
+    flush();
     return posts.map((p, i) => `${p}\n(${i + 1}/${posts.length})`).join('\n\n---\n\n');
   }, [socialText]);
 
@@ -359,6 +444,11 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
               <label>SHIPPING: <input type="number" value={shipping} onChange={(e) => setShipping(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
             </div>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded" placeholder="Notes" />
+            {invoiceStatus && (
+              <div className="p-2 rounded border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-[var(--accent-amber)]">
+                {invoiceStatus}
+              </div>
+            )}
           </div>
 
           {/* Printable A4 Preview */}
@@ -370,7 +460,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
               </div>
               <div className="text-right text-xs whitespace-pre-line">{fromOrg}</div>
             </div>
-            <div className="text-xs"><strong>To:</strong> {billTo}</div>
+            <div className="text-xs whitespace-pre-line"><strong>To:</strong> {billTo}</div>
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b bg-slate-100 text-left">
@@ -394,9 +484,18 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
             {!hidePrices && (
               <div className="text-right text-sm space-y-1">
                 <div>Subtotal: {currency} {subtotal.toFixed(2)}</div>
+                {discountPct !== 0 && (
+                  <div>Discount ({discountPct}%): -{currency} {discountAmt.toFixed(2)}</div>
+                )}
                 <div>Tax ({taxPct}%): {currency} {taxAmt.toFixed(2)}</div>
+                {shipping !== 0 && (
+                  <div>Shipping: {currency} {shipping.toFixed(2)}</div>
+                )}
                 <div className="text-lg font-bold">Total: {currency} {grandTotal.toFixed(2)}</div>
               </div>
+            )}
+            {notes.trim() && (
+              <div className="pt-3 border-t text-xs text-slate-600 whitespace-pre-line">{notes}</div>
             )}
           </div>
         </div>

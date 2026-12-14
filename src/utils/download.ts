@@ -17,16 +17,23 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+export function bytesToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
 export function downloadBytes(
   bytes: Uint8Array | ArrayBuffer,
   filename: string,
   mimeType = 'application/octet-stream'
 ): void {
-  const copy =
-    bytes instanceof Uint8Array
-      ? new Uint8Array(bytes).buffer
-      : new Uint8Array(bytes).buffer;
-  downloadBlob(new Blob([copy], { type: mimeType }), filename);
+  const part: BlobPart =
+    bytes instanceof Uint8Array ? (bytes as unknown as ArrayBufferView<ArrayBuffer>) : bytes;
+  downloadBlob(new Blob([part], { type: mimeType }), filename);
 }
 
 export function downloadText(

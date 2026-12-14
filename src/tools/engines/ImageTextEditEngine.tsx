@@ -153,7 +153,7 @@ function analyzeRegionStyle(
   const estimatedFontPx = Math.max(11, Math.round(glyphSpanPx / 0.74));
 
   const inkDensity = (bw * innerH) > 0 ? inkPixels / (bw * innerH) : 0.16;
-  const fontWeight = inkDensity >= 0.29 ? 700 : inkDensity >= 0.22 ? 600 : 400;
+  const fontWeight = inkDensity >= 0.38 ? 700 : inkDensity >= 0.31 ? 600 : 400;
 
   candidates.sort((a, b) => b.dist - a.dist);
   const top = candidates.slice(0, Math.max(1, Math.floor(candidates.length * 0.25)));
@@ -191,17 +191,40 @@ function inpaintHorizontalRows(
 
   const leftCol = ctx.getImageData(Math.max(0, rx - 2), ry, 1, rh).data;
   const rightCol = ctx.getImageData(Math.min(cw - 1, rx + rw + 2), ry, 1, rh).data;
+
+  // Compute median background from both edge strips to reject glyph/border outliers
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  for (let py = 0; py < rh; py += 1) {
+    const li = py * 4;
+    rs.push(leftCol[li], rightCol[li]);
+    gs.push(leftCol[li + 1], rightCol[li + 1]);
+    bs.push(leftCol[li + 2], rightCol[li + 2]);
+  }
+  const medR = median(rs);
+  const medG = median(gs);
+  const medB = median(bs);
+
   const patch = ctx.createImageData(rw, rh);
   const d = patch.data;
 
   for (let py = 0; py < rh; py += 1) {
     const li = py * 4;
+    const lDev = Math.hypot(leftCol[li] - medR, leftCol[li + 1] - medG, leftCol[li + 2] - medB);
+    const rDev = Math.hypot(rightCol[li] - medR, rightCol[li + 1] - medG, rightCol[li + 2] - medB);
+    const lr = lDev > 28 ? medR : leftCol[li];
+    const lg = lDev > 28 ? medG : leftCol[li + 1];
+    const lb = lDev > 28 ? medB : leftCol[li + 2];
+    const rr = rDev > 28 ? medR : rightCol[li];
+    const rg = rDev > 28 ? medG : rightCol[li + 1];
+    const rb = rDev > 28 ? medB : rightCol[li + 2];
     for (let px = 0; px < rw; px += 1) {
       const tx = px / Math.max(1, rw - 1);
       const oi = (py * rw + px) * 4;
-      d[oi] = Math.round(leftCol[li] * (1 - tx) + rightCol[li] * tx);
-      d[oi + 1] = Math.round(leftCol[li + 1] * (1 - tx) + rightCol[li + 1] * tx);
-      d[oi + 2] = Math.round(leftCol[li + 2] * (1 - tx) + rightCol[li + 2] * tx);
+      d[oi] = Math.round(lr * (1 - tx) + rr * tx);
+      d[oi + 1] = Math.round(lg * (1 - tx) + rg * tx);
+      d[oi + 2] = Math.round(lb * (1 - tx) + rb * tx);
       d[oi + 3] = 255;
     }
   }
@@ -248,7 +271,7 @@ function buildContrastEnhancedCanvas(imgEl: HTMLImageElement): HTMLCanvasElement
 type DragInteraction =
   | { kind: 'create'; sx: number; sy: number; cx: number; cy: number }
   | { kind: 'move-text'; id: string; startClientX: number; startClientY: number; origOffX: number; origOffY: number }
-  | { kind: 'resize-right'; id: string; startClientX: number; origNw: number }
+  | { kind: 'resize-right'; id: string; startClientX: number; origNx: number; origNw: number }
   | { kind: 'resize-left'; id: string; startClientX: number; origNx: number; origNw: number };
 
 export function ImageTextEditEngine() {
@@ -258,6 +281,7 @@ export function ImageTextEditEngine() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showGuides, setShowGuides] = useState(true);
+  const ocrRunIdRef = useRef(0);
   const [interaction, setInteraction] = useState<DragInteraction | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState('');
@@ -287,8 +311,9 @@ export function ImageTextEditEngine() {
     const c = canvasRef.current;
     if (!c || !imgEl) return;
     const updateScale = () => {
-      if (c.width > 0 && c.clientWidth > 0) {
-        setCanvasScale(c.clientWidth / c.width);
+      const targetW = imgEl.naturalWidth || c.width;
+      if (targetW > 0 && c.clientWidth > 0) {
+        setCanvasScale(c.clientWidth / targetW);
       }
     };
     updateScale();
@@ -330,8 +355,10 @@ export function ImageTextEditEngine() {
   }, [selectedId, editingId, patches, updatePatch]);
 
   const runOcrOnImage = useCallback(async (targetImg: HTMLImageElement) => {
+    const runId = ++ocrRunIdRef.current;
     setOcrBusy(true);
     setOcrStatus('Scanning text & sampling original fonts/colors...');
+    let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
     try {
       // Scale small screenshots 2x for super-accurate OCR on 12–16px UI fonts
       const scaleUp = targetImg.naturalWidth < 700 ? 2 : 1;
@@ -346,8 +373,9 @@ export function ImageTextEditEngine() {
       enhancedScaled.height = rawCanvas.height;
       enhancedScaled.getContext('2d')!.drawImage(enhanced, 0, 0, enhancedScaled.width, enhancedScaled.height);
 
-      const worker = await createWorker('eng', 1, {
+      worker = await createWorker('eng', 1, {
         logger: (m) => {
+          if (runId !== ocrRunIdRef.current) return;
           if (m.status) {
             const pct = typeof m.progress === 'number' ? ` ${Math.round(m.progress * 100)}%` : '';
             setOcrStatus(`Detecting text: ${m.status}${pct}`);
@@ -360,7 +388,7 @@ export function ImageTextEditEngine() {
         worker.recognize(rawCanvas, {}, { blocks: true, text: true }),
         worker.recognize(enhancedScaled, {}, { blocks: true, text: true }),
       ]);
-      await worker.terminate();
+      if (runId !== ocrRunIdRef.current) return;
 
       const rawLines: Array<{ text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }> = [];
       for (const res of [resRaw, resEnhanced]) {
@@ -438,6 +466,7 @@ export function ImageTextEditEngine() {
         };
       });
 
+      if (runId !== ocrRunIdRef.current) return;
       if (detected.length === 0) {
         setOcrStatus('No text auto-detected. Drag over any text on the image to edit it.');
       } else {
@@ -447,11 +476,18 @@ export function ImageTextEditEngine() {
         );
       }
     } catch (err) {
-      setOcrStatus(
-        `Auto-OCR unavailable (${err instanceof Error ? err.message : 'offline'}). Drag directly over any text on the image to edit it.`
-      );
+      if (runId === ocrRunIdRef.current) {
+        setOcrStatus(
+          `Auto-OCR unavailable (${err instanceof Error ? err.message : 'offline'}). Drag directly over any text on the image to edit it.`
+        );
+      }
     } finally {
-      setOcrBusy(false);
+      if (worker) {
+        await worker.terminate().catch(() => {});
+      }
+      if (runId === ocrRunIdRef.current) {
+        setOcrBusy(false);
+      }
     }
   }, []);
 
@@ -459,13 +495,17 @@ export function ImageTextEditEngine() {
     async (files: File[]) => {
       const f = files[0];
       if (!f) return;
-      const loaded = await loadImageFromFile(f);
-      setFileName(f.name);
-      setImgEl(loaded);
-      setPatches([]);
-      setSelectedId(null);
-      setEditingId(null);
-      void runOcrOnImage(loaded);
+      try {
+        const loaded = await loadImageFromFile(f);
+        setFileName(f.name);
+        setImgEl(loaded);
+        setPatches([]);
+        setSelectedId(null);
+        setEditingId(null);
+        void runOcrOnImage(loaded);
+      } catch {
+        setOcrStatus('Unsupported or corrupted image file.');
+      }
     },
     [runOcrOnImage]
   );
@@ -523,7 +563,7 @@ export function ImageTextEditEngine() {
         });
       } else if (interaction.kind === 'resize-right') {
         const dNorm = (e.clientX - interaction.startClientX) / Math.max(1, rect.width);
-        updatePatch(interaction.id, { nw: Math.max(0.02, interaction.origNw + dNorm) });
+        updatePatch(interaction.id, { nw: Math.max(0.02, Math.min(1 - interaction.origNx, interaction.origNw + dNorm)) });
       } else if (interaction.kind === 'resize-left') {
         const dNorm = (e.clientX - interaction.startClientX) / Math.max(1, rect.width);
         const nextNx = Math.max(0, Math.min(interaction.origNx + interaction.origNw - 0.02, interaction.origNx + dNorm));
@@ -920,7 +960,7 @@ export function ImageTextEditEngine() {
                   min={0}
                   max={30}
                   value={selectedPatch.paddingPx}
-                  onChange={(e) => updatePatch(selectedPatch.id, { paddingPx: Number(e.target.value) })}
+                  onChange={(e) => updatePatch(selectedPatch.id, { paddingPx: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })}
                   className="terminal-input w-12 px-1.5 py-1 rounded text-[11px]"
                 />
               </label>
@@ -1069,6 +1109,7 @@ export function ImageTextEditEngine() {
                               kind: 'resize-right',
                               id: p.id,
                               startClientX: e.clientX,
+                              origNx: p.nx,
                               origNw: p.nw,
                             });
                           }}

@@ -21,7 +21,7 @@ function serializeDelimited(rows: string[][], delimiter: string): string {
     .map((r) =>
       r
         .map((c) => {
-          const needsQuote = c.includes(delimiter) || c.includes('"') || c.includes('\n');
+          const needsQuote = c.includes(delimiter) || c.includes('"') || c.includes('\n') || c.includes('\r');
           return needsQuote ? `"${c.replace(/"/g, '""')}"` : c;
         })
         .join(delimiter)
@@ -68,6 +68,11 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
     [rawHeaders, bodyRowsWithLines]
   );
   const headers = structure.resolvedHeaders;
+  const maxIdx = Math.max(0, headers.length - 1);
+  const safeColA = Math.min(colA, maxIdx);
+  const safeColB = Math.min(colB, maxIdx);
+  const safeLabelCol = Math.min(labelCol, maxIdx);
+  const safeValueCol = Math.min(valueCol, maxIdx);
 
   const filteredSorted = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -94,11 +99,20 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
 
   const sqlOutput = useMemo(() => {
     if (headers.length === 0) return '';
-    const cols = headers.map((h) => h.replace(/[^a-zA-Z0-9_]/g, '_') || 'col');
+    const used = new Set<string>();
+    const cols = headers.map((h) => {
+      const base = h.replace(/[^a-zA-Z0-9_]/g, '_') || 'col';
+      let cand = base;
+      let idx = 2;
+      while (used.has(cand)) cand = `${base}_${idx++}`;
+      used.add(cand);
+      return cand;
+    });
+    const quotedCols = cols.map((c) => `"${c.replace(/"/g, '""')}"`);
     return filteredSorted
       .map((r) => {
         const vals = cols.map((_, i) => `'${(r[i] ?? '').replace(/'/g, "''")}'`);
-        return `INSERT INTO csv_data (${cols.join(', ')}) VALUES (${vals.join(', ')});`;
+        return `INSERT INTO csv_data (${quotedCols.join(', ')}) VALUES (${vals.join(', ')});`;
       })
       .join('\n');
   }, [headers, filteredSorted]);
@@ -111,17 +125,35 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
         ? [`Duplicate headers renamed: ${structure.duplicateRenames.map((d) => `"${d.original}" -> ${d.renamedTo.join(', ')}`).join('; ')}`]
         : []),
       ...structure.mismatches.map(
-        (m) => `Line ${m.line}: expected ${m.expected} columns, found ${m.actual} (${m.kind === 'extra' ? 'extra cell preserved' : 'short row'})`
+        (m) => `Line ${m.line}: expected ${m.expected} column${m.expected === 1 ? '' : 's'}, found ${m.actual} (${m.kind === 'extra' ? 'extra cell preserved' : 'short row'})`
       ),
       '',
       ...headers.map((h, idx) => {
         const vals = bodyRows.map((r) => (r[idx] ?? '').trim());
         const missing = vals.filter((v) => v === '').length;
-        const nums = vals.filter((v) => v !== '' && !Number.isNaN(Number(v))).map(Number);
-        const isNum = nums.length === vals.length - missing && nums.length > 0;
+        const nums: number[] = [];
+        let allNum = true;
+        for (let i = 0; i < vals.length; i += 1) {
+          if (vals[i] === '') continue;
+          const n = Number(vals[i]);
+          if (Number.isFinite(n)) nums.push(n);
+          else {
+            allNum = false;
+            break;
+          }
+        }
+        const isNum = allNum && nums.length > 0;
+        let minVal = Infinity;
+        let maxVal = -Infinity;
+        if (isNum) {
+          for (let i = 0; i < nums.length; i += 1) {
+            if (nums[i] < minVal) minVal = nums[i];
+            if (nums[i] > maxVal) maxVal = nums[i];
+          }
+        }
         const distinct = new Set(vals.filter(Boolean)).size;
         return `[${idx}] ${h} -> type=${isNum ? 'NUMBER' : 'TEXT'} | distinct=${distinct} | missing=${missing}${
-          isNum ? ` | min=${Math.min(...nums)} max=${Math.max(...nums)}` : ''
+          isNum ? ` | min=${minVal} max=${maxVal}` : ''
         }`;
       }),
     ];
@@ -129,13 +161,17 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
   }, [headers, rawHeaders.length, bodyRows, structure]);
 
   const chartData = useMemo(() => {
-    return filteredSorted.slice(0, 24).map((r) => ({
-      label: r[labelCol] || '?',
-      value: Math.max(0, Number(r[valueCol]) || 0),
-    }));
-  }, [filteredSorted, labelCol, valueCol]);
+    return filteredSorted.slice(0, 24).map((r) => {
+      const n = Number(r[safeValueCol]);
+      return {
+        label: r[safeLabelCol] || '?',
+        value: Number.isFinite(n) ? n : 0,
+      };
+    });
+  }, [filteredSorted, safeLabelCol, safeValueCol]);
 
-  const maxChartVal = Math.max(1, ...chartData.map((d) => d.value));
+  const maxChartAbs = chartData.reduce((m, d) => Math.max(m, Math.abs(d.value)), 1);
+  const maxChartVal = chartData.reduce((m, d) => Math.max(m, d.value), 1);
 
   return (
     <div className="space-y-4">
@@ -171,7 +207,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             type="button"
             onClick={() => {
               const seen = new Set<string>();
-              const deduped = [headers, ...bodyRows.filter((r) => {
+              const deduped = [rawHeaders, ...bodyRows.filter((r) => {
                 const k = JSON.stringify(r);
                 if (seen.has(k)) return false;
                 seen.add(k);
@@ -186,41 +222,44 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
           <button
             type="button"
             onClick={() => {
+              if (!splitSep) return;
               const updated = parsed.map((row, rIdx) => {
-                const val = row[colA] ?? '';
+                const copy = [...row];
+                while (copy.length <= safeColA) copy.push('');
+                const val = copy[safeColA] ?? '';
                 const [left, ...rest] = val.split(splitSep);
                 const right = rest.join(splitSep);
-                const copy = [...row];
-                copy.splice(colA, 1, rIdx === 0 ? `${val}_a` : left, rIdx === 0 ? `${val}_b` : right);
+                copy.splice(safeColA, 1, rIdx === 0 ? `${val}_a` : left, rIdx === 0 ? `${val}_b` : right);
                 return copy;
               });
               setRaw(serializeDelimited(updated, delimiter));
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            Split col {colA}
+            Split col {safeColA}
           </button>
           <button
             type="button"
             onClick={() => {
-              if (colA === colB || headers.length < 2) return;
+              if (safeColA === safeColB || headers.length < 2) return;
               const updated = parsed.map((row) => {
-                const merged = `${row[colA] ?? ''}${splitSep}${row[colB] ?? ''}`.trim();
                 const copy = [...row];
-                copy[colA] = merged;
-                return copy.filter((_, idx) => idx !== colB);
+                while (copy.length <= Math.max(safeColA, safeColB)) copy.push('');
+                const merged = `${copy[safeColA] ?? ''}${splitSep}${copy[safeColB] ?? ''}`.trim();
+                copy[safeColA] = merged;
+                return copy.filter((_, idx) => idx !== safeColB);
               });
               setRaw(serializeDelimited(updated, delimiter));
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            Merge cols {colA}+{colB}
+            Merge cols {safeColA}+{safeColB}
           </button>
           <input value={splitSep} onChange={(e) => setSplitSep(e.target.value)} title="Split/Merge separator" className="terminal-input w-12 px-1.5 py-1 rounded text-center" />
-          <select value={colA} onChange={(e) => setColA(Number(e.target.value))} className="terminal-input px-1.5 py-1 rounded">
+          <select value={safeColA} onChange={(e) => setColA(Number(e.target.value))} className="terminal-input px-1.5 py-1 rounded">
             {headers.map((h, i) => <option key={i} value={i}>A:{h || i}</option>)}
           </select>
-          <select value={colB} onChange={(e) => setColB(Number(e.target.value))} className="terminal-input px-1.5 py-1 rounded">
+          <select value={safeColB} onChange={(e) => setColB(Number(e.target.value))} className="terminal-input px-1.5 py-1 rounded">
             {headers.map((h, i) => <option key={i} value={i}>B:{h || i}</option>)}
           </select>
         </div>
@@ -364,12 +403,12 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
               <option value="pie">Pie Chart</option>
             </select>
             <label>Label:
-              <select value={labelCol} onChange={(e) => setLabelCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
+              <select value={safeLabelCol} onChange={(e) => setLabelCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
                 {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
               </select>
             </label>
             <label>Value:
-              <select value={valueCol} onChange={(e) => setValueCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
+              <select value={safeValueCol} onChange={(e) => setValueCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
                 {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
               </select>
             </label>
@@ -387,34 +426,54 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
           </div>
 
           <svg ref={svgRef} viewBox="0 0 720 300" className="w-full max-w-3xl mx-auto bg-[var(--bg-input)] rounded border border-[var(--border-subtle)]">
-            {chartType === 'bar' && chartData.map((d, i) => {
-              const barW = Math.max(12, 620 / Math.max(1, chartData.length) - 10);
-              const x = 50 + i * (620 / Math.max(1, chartData.length));
-              const h = (d.value / maxChartVal) * 210;
+            {chartType === 'bar' && (() => {
+              const hasNeg = chartData.some((d) => d.value < 0);
+              const baseY = hasNeg ? 150 : 245;
+              const scale = hasNeg ? 105 / maxChartAbs : 205 / maxChartVal;
+              return chartData.map((d, i) => {
+                const barW = Math.max(12, 620 / Math.max(1, chartData.length) - 10);
+                const x = 50 + i * (620 / Math.max(1, chartData.length));
+                const rawH = d.value * scale;
+                const h = Math.abs(rawH);
+                const y = rawH >= 0 ? baseY - h : baseY;
+                return (
+                  <g key={i}>
+                    <rect x={x} y={y} width={barW} height={h} fill={rawH >= 0 ? '#10b981' : '#ef4444'} rx={3} />
+                    <text x={x + barW / 2} y={272} fill="#8b9bb4" fontSize="10" textAnchor="middle">{d.label.slice(0, 10)}</text>
+                    <text x={x + barW / 2} y={rawH >= 0 ? y - 6 : y + h + 12} fill={rawH >= 0 ? '#34d399' : '#f87171'} fontSize="10" textAnchor="middle">{d.value}</text>
+                  </g>
+                );
+              });
+            })()}
+            {chartType === 'line' && chartData.length > 0 && (() => {
+              const minV = chartData.reduce((m, d) => Math.min(m, d.value), 0);
+              const maxV = chartData.reduce((m, d) => Math.max(m, d.value), 0);
+              const span = Math.max(1e-9, maxV - minV);
               return (
-                <g key={i}>
-                  <rect x={x} y={245 - h} width={barW} height={h} fill="#10b981" rx={3} />
-                  <text x={x + barW / 2} y={265} fill="#8b9bb4" fontSize="10" textAnchor="middle">{d.label.slice(0, 10)}</text>
-                  <text x={x + barW / 2} y={238 - h} fill="#34d399" fontSize="10" textAnchor="middle">{d.value}</text>
-                </g>
+                <polyline
+                  fill="none"
+                  stroke="#10b981"
+                  strokeWidth="3"
+                  points={chartData
+                    .map((d, i) => `${60 + (i * 600) / Math.max(1, chartData.length - 1)},${245 - ((d.value - minV) / span) * 200}`)
+                    .join(' ')}
+                />
               );
-            })}
-            {chartType === 'line' && chartData.length > 0 && (
-              <polyline
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="3"
-                points={chartData
-                  .map((d, i) => `${60 + (i * 600) / Math.max(1, chartData.length - 1)},${245 - (d.value / maxChartVal) * 200}`)
-                  .join(' ')}
-              />
-            )}
+            })()}
             {chartType === 'pie' && (() => {
-              const sum = Math.max(1, chartData.reduce((s, d) => s + d.value, 0));
+              const positive = chartData.map((d) => ({ ...d, value: Math.max(0, d.value) }));
+              const sum = positive.reduce((s, d) => s + d.value, 0);
+              if (sum <= 0) {
+                return <text x="360" y="150" fill="#8b9bb4" fontSize="12" textAnchor="middle">Pie chart requires positive numeric values</text>;
+              }
               let angle = 0;
               const palette = ['#10b981', '#f59e0b', '#06b6d4', '#a78bfa', '#ec4899', '#34d399'];
-              return chartData.map((d, i) => {
+              return positive.map((d, i) => {
                 const slice = (d.value / sum) * Math.PI * 2;
+                if (slice <= 0) return null;
+                if (slice >= Math.PI * 2 - 1e-6) {
+                  return <circle key={i} cx="360" cy="150" r="105" fill={palette[i % palette.length]} stroke="#06080c" strokeWidth="1.5" />;
+                }
                 const x1 = 360 + 105 * Math.cos(angle);
                 const y1 = 150 + 105 * Math.sin(angle);
                 const x2 = 360 + 105 * Math.cos(angle + slice);

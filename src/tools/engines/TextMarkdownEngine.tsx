@@ -12,7 +12,8 @@ import { useTextHandoff } from '../../utils/useToolHandoff';
 type TextTab = 'markdown' | 'transform' | 'extract' | 'fancy' | 'lorem';
 
 function resolveTextTab(mode: string): TextTab {
-  if (mode.startsWith('md-') || mode === 'html-to-md') return 'markdown';
+  if (mode === 'html-to-md' || mode === 'md-links') return 'transform';
+  if (mode.startsWith('md-')) return 'markdown';
   if (mode.startsWith('extract-') || mode === 'analyzer' || mode === 'dup-words' || mode === 'rep-phrases')
     return 'extract';
   if (['fancy', 'bold', 'italic', 'cursive', 'strike', 'upside', 'smallcaps', 'bubble', 'fancy-plain'].includes(mode))
@@ -40,7 +41,7 @@ console.log("Ready", localOnly);
 function toWords(s: string): string[] {
   return s
     .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
@@ -76,6 +77,7 @@ function mapUnicodeFont(text: string, kind: string): string {
   const offset = kind === 'bold' ? 0x1d400 : kind === 'italic' ? 0x1d434 : 0x1d4d0;
   return Array.from(text)
     .map((c) => {
+      if (kind === 'italic' && c === 'h') return '\u210e'; // Unicode Planck constant / italic h
       const code = c.charCodeAt(0);
       if (code >= 65 && code <= 90) return String.fromCodePoint(offset + (code - 65));
       if (code >= 97 && code <= 122) return String.fromCodePoint(offset + 26 + (code - 97));
@@ -109,7 +111,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
     const lines = input ? input.split('\n').length : 0;
     const sentences = input.split(/[.!?]+/).filter((s) => s.trim().length > 0).length;
     const paragraphs = input.split(/\n\s*\n/).filter((p) => p.trim().length > 0).length;
-    const readMin = Math.max(1, Math.ceil(words / 220));
+    const readMin = words === 0 ? 0 : Math.max(1, Math.ceil(words / 220));
     return { chars, charsNoSpaces, words, lines, sentences, paragraphs, readMin };
   }, [input]);
 
@@ -125,7 +127,13 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
     const renderer = new marked.Renderer();
     renderer.heading = function ({ tokens, depth }) {
       const html = this.parser.parseInline(tokens);
-      const rawPlain = html.replace(/<[^>]+>/g, '');
+      const rawPlain = html
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
       const id = nextSlug(rawPlain);
       return `<h${depth} id="${id}">${html}</h${depth}>\n`;
     };
@@ -184,7 +192,10 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
       case 'strip-html':
         return input.replace(/<[^>]+>/g, '');
       case 'smart-quotes':
-        return input.replace(/"([^"]*)"/g, '“$1”').replace(/'([^']*)'/g, '‘$1’');
+        return input
+          .replace(/"([^"\n]*)"/g, '“$1”')
+          .replace(/(^|[\s([—-])'([^'\n]*[a-zA-Z0-9.!?,])'(?=$|[\s.,!?;:)\]])/g, '$1‘$2’')
+          .replace(/([a-zA-Z0-9])'([a-zA-Z0-9])/g, '$1’$2');
       case 'line-numbers':
         return input.split('\n').map((l, i) => `${String(i + 1).padStart(3, '0')} | ${l}`).join('\n');
       case 'whitespace':
@@ -194,19 +205,23 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
           .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL_REDACTED]')
           .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP_REDACTED]')
           .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN_REDACTED]')
-          .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[PHONE_REDACTED]');
+          .replace(/(?<!\d)(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)/g, '[PHONE_REDACTED]');
       case 'md-toc':
         return tocMarkdown || 'No headings found.';
       case 'md-links':
         return (input.match(/\[[^\]]+\]\([^)]+\)/g) ?? []).join('\n') || 'No Markdown links found.';
       case 'html-to-md':
         return input
-          .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n')
-          .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n')
-          .replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**')
-          .replace(/<em[^>]*>(.*?)<\/em>/gi, '*$1*')
-          .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '[$2]($1)')
-          .replace(/<[^>]+>/g, '');
+          .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, lvl, body) => `${'#'.repeat(Number(lvl))} ${body.trim()}\n\n`)
+          .replace(/<(?:strong|b)[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
+          .replace(/<(?:em|i)[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, '*$1*')
+          .replace(/<a[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
+          .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '- $1\n')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/p>/gi, '\n\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
       default:
         return input.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
     }
@@ -216,9 +231,11 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
     if (op === 'extract-urls') return (input.match(/https?:\/\/[^\s)]+/g) ?? []).join('\n');
     if (op === 'extract-emails') return (input.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) ?? []).join('\n');
     if (op === 'extract-hashtags') return (input.match(/#[a-zA-Z0-9_]+/g) ?? []).join('\n');
-    if (op === 'extract-mentions') return (input.match(/@[a-zA-Z0-9_]+/g) ?? []).join('\n');
-    if (op === 'extract-numbers') return (input.match(/-?\d+(?:\.\d+)?/g) ?? []).join('\n');
-    if (op === 'extract-phones') return (input.match(/(?:\+?\d[\d\s-]{7,}\d)/g) ?? []).join('\n');
+    if (op === 'extract-mentions') return (input.match(/(?<![a-zA-Z0-9._%+-])@[a-zA-Z0-9_]+/g) ?? []).join('\n');
+    if (op === 'extract-numbers') return (input.match(/(?<![0-9])-?\d+(?:\.\d+)?/g) ?? []).join('\n');
+    if (op === 'extract-phones') {
+      return (input.match(/(?<!\d)(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)/g) ?? []).join('\n');
+    }
 
     const words = input.toLowerCase().match(/\b[a-z0-9]+\b/g) ?? [];
     const freq = new Map<string, number>();
@@ -352,7 +369,10 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
                 <option value="camel">camelCase</option>
                 <option value="pascal">PascalCase</option>
                 <option value="snake">snake_case</option>
-                <option value="kebab">kebab-case / slug</option>
+                <option value="kebab">kebab-case</option>
+                <option value="slug">URL slug</option>
+                <option value="dot">dot.case</option>
+                <option value="path">path/case</option>
                 <option value="constant">CONSTANT_CASE</option>
                 <option value="title">Title Case</option>
                 <option value="sentence">Sentence case</option>

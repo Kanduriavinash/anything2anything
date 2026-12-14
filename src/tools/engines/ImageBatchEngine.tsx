@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { Download, FolderArchive, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
@@ -127,6 +127,7 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
 
   const runBatch = useCallback(async () => {
     if (sources.length === 0) return;
+    const seq = ++batchSeqRef.current;
     setProcessing(true);
     setError(null);
     try {
@@ -158,7 +159,7 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
         let dw = sw;
         let dh = sh;
         if (maxWidth > 0 && maxHeight > 0) {
-          const ratio = Math.min(maxWidth / dw, maxHeight / dh);
+          const ratio = Math.min(1, maxWidth / dw, maxHeight / dh);
           dw = Math.max(1, Math.round(dw * ratio));
           dh = Math.max(1, Math.round(dh * ratio));
         } else if (maxWidth > 0 && dw > maxWidth) {
@@ -192,9 +193,19 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
 
         ctx.save();
         if (circleMask) {
+          ctx.clearRect(0, 0, totalW, totalH);
           ctx.beginPath();
           ctx.arc(totalW / 2, totalH / 2, Math.min(totalW, totalH) / 2, 0, Math.PI * 2);
+          if (borderPx > 0) {
+            ctx.fillStyle = borderColor;
+            ctx.fill();
+          }
           ctx.clip();
+          if (borderPx > 0) {
+            ctx.beginPath();
+            ctx.arc(totalW / 2, totalH / 2, Math.max(1, Math.min(innerW, innerH) / 2), 0, Math.PI * 2);
+            ctx.clip();
+          }
         } else if (radiusPx > 0) {
           const r = Math.min(radiusPx, totalW / 2, totalH / 2);
           ctx.beginPath();
@@ -227,14 +238,20 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
           url: URL.createObjectURL(blob),
         });
       }
+      if (seq !== batchSeqRef.current) {
+        nextResults.forEach((p) => URL.revokeObjectURL(p.url));
+        return;
+      }
       setResults((prev) => {
         prev.forEach((p) => URL.revokeObjectURL(p.url));
         return nextResults;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Batch processing error');
+      if (seq === batchSeqRef.current) {
+        setError(err instanceof Error ? err.message : 'Batch processing error');
+      }
     } finally {
-      setProcessing(false);
+      if (seq === batchSeqRef.current) setProcessing(false);
     }
   }, [sources, aspect, maxWidth, maxHeight, rotateDeg, flipH, flipV, borderPx, borderColor, radiusPx, circleMask, format, quality]);
 
@@ -242,19 +259,44 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
     if (sources.length > 0) {
       void runBatch();
     } else {
-      setResults([]);
+      batchSeqRef.current += 1;
+      setResults((prev) => {
+        prev.forEach((p) => URL.revokeObjectURL(p.url));
+        return [];
+      });
     }
   }, [sources, runBatch]);
 
   const downloadZip = async () => {
     if (results.length === 0) return;
     const zip = new JSZip();
-    results.forEach((r) => zip.file(r.name, r.blob));
+    const used = new Set<string>();
+    results.forEach((r) => {
+      let name = r.name;
+      let n = 2;
+      while (used.has(name)) {
+        const dot = r.name.lastIndexOf('.');
+        name = dot > 0 ? `${r.name.slice(0, dot)}_${n}${r.name.slice(dot)}` : `${r.name}_${n}`;
+        n += 1;
+      }
+      used.add(name);
+      zip.file(name, r.blob);
+    });
     const blob = await zip.generateAsync({ type: 'blob' });
     downloadBlob(blob, 'a2a-processed-images.zip');
   };
 
   const totalOrig = results.reduce((acc, r) => acc + r.originalSize, 0);
+  const batchSeqRef = useRef(0);
+  const resultsRef = useRef<typeof results>([]);
+  useEffect(() => {
+    resultsRef.current = results;
+  }, [results]);
+  useEffect(() => {
+    return () => {
+      resultsRef.current.forEach((p: (typeof results)[number]) => URL.revokeObjectURL(p.url));
+    };
+  }, []);
   const totalOut = results.reduce((acc, r) => acc + r.outputSize, 0);
   const savedPct = totalOrig > 0 ? Math.round(((totalOrig - totalOut) / totalOrig) * 100) : 0;
 

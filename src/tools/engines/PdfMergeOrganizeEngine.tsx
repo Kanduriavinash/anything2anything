@@ -4,7 +4,7 @@ import { PDFDocument, degrees } from 'pdf-lib';
 import { ArrowDown, ArrowUp, Copy, Download, RotateCw, Sparkles, Trash2 } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
 import { downloadBlob, downloadBytes, formatBytes, stripExt } from '../../utils/download';
-import { createSamplePdfBytes, loadPdfJsDoc, parsePageRangeExpression } from '../../utils/pdfUtils';
+import { createSamplePdfBytes, parsePageRangeExpression, withPdfJsDoc } from '../../utils/pdfUtils';
 
 interface PdfDocEntry {
   id: string;
@@ -45,23 +45,24 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
         nextDocs.push({ id: docId, name: item.name, bytes: item.bytes, pageCount });
 
         // Render lightweight thumbnails via pdfjs-dist
-        const pdfjsDoc = await loadPdfJsDoc(item.bytes);
-        const canvas = document.createElement('canvas');
-        for (let p = 1; p <= Math.min(pageCount, 40); p += 1) {
-          const page = await pdfjsDoc.getPage(p);
-          const vp = page.getViewport({ scale: 0.32 });
-          canvas.width = Math.max(1, Math.floor(vp.width));
-          canvas.height = Math.max(1, Math.floor(vp.height));
-          await page.render({ canvas, viewport: vp }).promise;
-          nextTiles.push({
-            id: crypto.randomUUID(),
-            docId,
-            docName: item.name,
-            pageIndex: p - 1,
-            rotation: libDoc.getPage(p - 1).getRotation().angle,
-            thumbUrl: canvas.toDataURL('image/jpeg', 0.72),
-          });
-        }
+        await withPdfJsDoc(item.bytes, async (pdfjsDoc) => {
+          const canvas = document.createElement('canvas');
+          for (let p = 1; p <= Math.min(pageCount, 40); p += 1) {
+            const page = await pdfjsDoc.getPage(p);
+            const vp = page.getViewport({ scale: 0.32 });
+            canvas.width = Math.max(1, Math.floor(vp.width));
+            canvas.height = Math.max(1, Math.floor(vp.height));
+            await page.render({ canvas, viewport: vp }).promise;
+            nextTiles.push({
+              id: crypto.randomUUID(),
+              docId,
+              docName: item.name,
+              pageIndex: p - 1,
+              rotation: libDoc.getPage(p - 1).getRotation().angle,
+              thumbUrl: canvas.toDataURL('image/jpeg', 0.72),
+            });
+          }
+        });
         // For PDFs > 40 pages add remaining tiles without thumbnails to preserve speed
         for (let p = 41; p <= pageCount; p += 1) {
           nextTiles.push({
@@ -73,7 +74,6 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
             thumbUrl: '',
           });
         }
-        await pdfjsDoc.cleanup();
       }
 
       setDocs((prev) => [...prev, ...nextDocs]);
@@ -147,6 +147,8 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
         : `${filename ?? outputName}.pdf`;
       downloadBytes(bytes, outName, 'application/pdf');
       setStatus(`Exported ${activeTiles.length} page(s) → ${outName} (${formatBytes(bytes.byteLength)})`);
+    } catch (err) {
+      setStatus(`Error exporting PDF: ${err instanceof Error ? err.message : 'Unable to save PDF'}`);
     } finally {
       setBusy(false);
     }
@@ -174,27 +176,35 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
       const blob = await zip.generateAsync({ type: 'blob' });
       downloadBlob(blob, `${stripExt(docs[0]?.name ?? 'document')}-split-pages.zip`);
       setStatus(`Split ${pages.length} single-page PDFs into ZIP.`);
+    } catch (err) {
+      setStatus(`Error splitting PDF: ${err instanceof Error ? err.message : 'Unable to split PDF'}`);
     } finally {
       setBusy(false);
     }
   };
 
   const applyInterleave = () => {
-    if (docs.length < 2) {
-      setStatus('Load 2 PDFs (front scans + back scans) to interleave.');
+    const activeDocIds = Array.from(new Set(pages.map((p) => p.docId)));
+    if (activeDocIds.length < 2) {
+      setStatus('Load at least 2 PDFs with pages (front scans + back scans) to interleave.');
       return;
     }
-    const first = pages.filter((p) => p.docId === docs[0].id);
-    const secondRaw = pages.filter((p) => p.docId === docs[1].id);
+    const first = pages.filter((p) => p.docId === activeDocIds[0]);
+    const secondRaw = pages.filter((p) => p.docId === activeDocIds[1]);
     const second = reverseEven ? [...secondRaw].reverse() : secondRaw;
+    const remainder = pages.filter((p) => p.docId !== activeDocIds[0] && p.docId !== activeDocIds[1]);
     const interleaved: PageTile[] = [];
     const maxLen = Math.max(first.length, second.length);
     for (let i = 0; i < maxLen; i += 1) {
       if (first[i]) interleaved.push(first[i]);
       if (second[i]) interleaved.push(second[i]);
     }
-    setPages(interleaved);
-    setStatus('Interleaved PDF #1 and PDF #2 pages.');
+    setPages([...interleaved, ...remainder]);
+    setStatus(
+      remainder.length > 0
+        ? `Interleaved PDF #1 and PDF #2 pages (kept ${remainder.length} page(s) from remaining PDFs).`
+        : 'Interleaved PDF #1 and PDF #2 pages.'
+    );
   };
 
   return (

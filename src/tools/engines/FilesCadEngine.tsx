@@ -4,9 +4,9 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { Download, FolderOpen, Lock, Minus, Plus, RotateCcw, Sparkles, Unlock } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
 import { DropFileArea } from '../../components/common/DropFileArea';
-import { downloadBlob, downloadBytes, downloadText, formatBytes } from '../../utils/download';
+import { bytesToBase64, downloadBlob, downloadBytes, downloadText, formatBytes } from '../../utils/download';
 import { detectMagicSignature, md5Bytes, shaDigestHex, shannonEntropy } from '../../utils/hashUtils';
-import { decryptAesGcmBytes, encryptAesGcmBytes } from '../../utils/pdfUtils';
+import { decryptAesGcmBytes, encryptAesGcmBytes, sanitizeForPdfFont } from '../../utils/pdfUtils';
 
 type FilesTab = 'zip' | 'inspect' | 'hex' | 'batch' | 'crypto' | 'dxf';
 
@@ -65,6 +65,7 @@ function parseAsciiDxf(text: string): ParsedDxf {
   }
 
   let inEntities = false;
+  let lastCode0Section = false;
   const entities: DxfEntity[] = [];
   let cur: DxfEntity | null = null;
   let polyPoints: Array<{ x: number; y: number }> = [];
@@ -74,21 +75,28 @@ function parseAsciiDxf(text: string): ParsedDxf {
 
   const flushCur = () => {
     if (!cur) return;
-    if (cur.type === 'LWPOLYLINE' || cur.type === 'SPLINE') {
+    if (cur.type === 'LWPOLYLINE' || cur.type === 'POLYLINE' || cur.type === 'SPLINE') {
       cur.points = polyPoints;
     }
     entities.push(cur);
     cur = null;
     polyPoints = [];
     hasPendingX = false;
+    inPolyline = false;
   };
 
   for (let i = 0; i < pairs.length; i += 1) {
     const [code, val] = pairs[i];
-    if (code === 2 && val === 'ENTITIES') {
-      inEntities = true;
+    if (code === 0 && val === 'SECTION') {
+      lastCode0Section = true;
       continue;
     }
+    if (code === 2 && lastCode0Section) {
+      lastCode0Section = false;
+      if (val === 'ENTITIES') inEntities = true;
+      continue;
+    }
+    lastCode0Section = false;
     if (code === 0 && val === 'ENDSEC' && inEntities) {
       flushCur();
       break;
@@ -101,9 +109,7 @@ function parseAsciiDxf(text: string): ParsedDxf {
         continue;
       }
       if (inPolyline && val === 'SEQEND') {
-        if (cur) cur.points = polyPoints;
         flushCur();
-        inPolyline = false;
         continue;
       }
       flushCur();
@@ -121,7 +127,6 @@ function parseAsciiDxf(text: string): ParsedDxf {
       const last = polyPoints[polyPoints.length - 1];
       if (code === 10) last.x = num;
       else if (code === 20) last.y = num;
-      else if (code === 8) cur.layer = val;
       continue;
     }
 
@@ -159,7 +164,7 @@ function parseAsciiDxf(text: string): ParsedDxf {
   let maxX = -Infinity;
   let maxY = -Infinity;
   const expand = (x?: number, y?: number) => {
-    if (x === undefined || y === undefined || Number.isNaN(x) || Number.isNaN(y)) return;
+    if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return;
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
     maxX = Math.max(maxX, x);
@@ -381,16 +386,30 @@ export function FilesCadEngine({ mode }: { mode: string }) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragPanRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const dxfCanvasRef = useRef<HTMLCanvasElement>(null);
+  const loadSeqRef = useRef(0);
 
   useEffect(() => {
     setTab(resolveFilesTab(mode));
   }, [mode]);
 
+  useEffect(() => {
+    const c = dxfCanvasRef.current;
+    if (!c || tab !== 'dxf') return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setZoom((z) => Math.max(0.2, Math.min(12, z * (e.deltaY < 0 ? 1.12 : 0.9))));
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  }, [tab, dxfData]);
+
   const handleFiles = useCallback(async (incoming: File[]) => {
+    const seq = ++loadSeqRef.current;
     setFiles(incoming);
     if (incoming.length === 0) return;
     const f = incoming[0];
     const buf = new Uint8Array(await f.arrayBuffer());
+    if (seq !== loadSeqRef.current) return;
     setPrimaryBytes(buf);
     setHexOffset(0);
 
@@ -400,15 +419,17 @@ export function FilesCadEngine({ mode }: { mode: string }) {
       shaDigestHex('SHA-256', buf),
       shaDigestHex('SHA-512', buf),
     ]);
+    if (seq !== loadSeqRef.current) return;
     const md5 = md5Bytes(buf);
     const ent = shannonEntropy(buf);
+    const entNote = buf.length > 262144 ? ' (first 256 KB sampled)' : '';
     setInspectText(
       [
         `FILE_NAME: ${f.name}`,
         `BYTE_SIZE: ${formatBytes(f.size)} (${f.size} bytes)`,
         `MIME_BROWSER: ${f.type || '(unknown)'}`,
         `MAGIC_BYTES: ${detectMagicSignature(buf)}`,
-        `SHANNON_ENTROPY: ${ent.toFixed(4)} bits/byte (${ent > 7.5 ? 'compressed/encrypted' : 'structured/text'})`,
+        `SHANNON_ENTROPY: ${ent.toFixed(4)} bits/byte (${ent > 7.5 ? 'compressed/encrypted' : 'structured/text'})${entNote}`,
         `MD5:     ${md5}`,
         `SHA-1:   ${s1}`,
         `SHA-256: ${s256}`,
@@ -416,10 +437,11 @@ export function FilesCadEngine({ mode }: { mode: string }) {
       ].join('\n')
     );
 
-    // Check ZIP
-    if (f.name.endsWith('.zip') || (buf[0] === 0x50 && buf[1] === 0x4b)) {
+    // Check ZIP (clear stale entries on non-ZIP files)
+    if (f.name.toLowerCase().endsWith('.zip') || (buf[0] === 0x50 && buf[1] === 0x4b)) {
       try {
         const zip = await JSZip.loadAsync(buf);
+        if (seq !== loadSeqRef.current) return;
         const items = Object.values(zip.files).map((z) => ({
           name: z.name,
           dir: z.dir,
@@ -428,43 +450,49 @@ export function FilesCadEngine({ mode }: { mode: string }) {
         }));
         setZipEntries(items);
       } catch {
-        setZipEntries([]);
+        if (seq === loadSeqRef.current) setZipEntries([]);
       }
+    } else {
+      setZipEntries([]);
     }
 
-    // Check DXF
+    // Check DXF (clear stale CAD data on non-DXF files)
     if (f.name.toLowerCase().endsWith('.dxf')) {
       const txt = new TextDecoder().decode(buf);
       setDxfData(parseAsciiDxf(txt));
       setHiddenLayers(new Set());
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      setTab('dxf');
+      if (mode.startsWith('dxf-')) setTab('dxf');
+    } else {
+      setDxfData(null);
     }
 
-    // Check duplicates / size breakdown across batch
+    // Check duplicates / size breakdown across batch (reuse buffer for index 0)
     const hashMap = new Map<string, string[]>();
     const extSizes = new Map<string, number>();
-    for (const item of incoming) {
-      const b = new Uint8Array(await item.arrayBuffer());
-      const h = await shaDigestHex('SHA-256', b);
-      hashMap.set(h, [...(hashMap.get(h) ?? []), item.name]);
+    for (let i = 0; i < incoming.length; i += 1) {
+      const item = incoming[i];
+      const h = i === 0 ? s256 : await shaDigestHex('SHA-256', new Uint8Array(await item.arrayBuffer()));
+      if (seq !== loadSeqRef.current) return;
+      const displayName = (item as File & { webkitRelativePath?: string }).webkitRelativePath || item.name;
+      hashMap.set(h, [...(hashMap.get(h) ?? []), displayName]);
       const ext = item.name.includes('.') ? item.name.split('.').pop()!.toLowerCase() : '(none)';
       extSizes.set(ext, (extSizes.get(ext) ?? 0) + item.size);
     }
     const dupes = Array.from(hashMap.entries()).filter(([, names]) => names.length > 1);
     const lines = [
-      `TOTAL_FILES: ${incoming.length} · TOTAL_BYTES: ${formatBytes(incoming.reduce((s, x) => s + x.size, 0))}`,
-      `DUPLICATE_GROUPS: ${dupes.length}`,
+      `Total files: ${incoming.length} · Total size: ${formatBytes(incoming.reduce((s, x) => s + x.size, 0))}`,
+      `Duplicate groups: ${dupes.length}`,
       ...dupes.map(([h, names]) => `  [${h.slice(0, 12)}...] -> ${names.join(', ')}`),
       '',
-      'BY_EXTENSION:',
+      'By extension:',
       ...Array.from(extSizes.entries())
         .sort((a, b) => b[1] - a[1])
         .map(([e, sz]) => `  .${e}: ${formatBytes(sz)}`),
     ];
     setDupeReport(lines.join('\n'));
-  }, []);
+  }, [mode]);
 
   // Draw DXF canvas
   useEffect(() => {
@@ -566,6 +594,25 @@ export function FilesCadEngine({ mode }: { mode: string }) {
     return rows.join('\n');
   }, [primaryBytes, hexOffset]);
 
+  const escapeXml = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+
+  const arcPoints = (cx: number, cy: number, r: number, startDeg = 0, endDeg = 90, segs = 24) => {
+    let sweep = (endDeg - startDeg) % 360;
+    if (sweep <= 0) sweep += 360;
+    const pts: Array<{ x: number; y: number }> = [];
+    for (let k = 0; k <= segs; k += 1) {
+      const rad = ((startDeg + (sweep * k) / segs) * Math.PI) / 180;
+      pts.push({ x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) });
+    }
+    return pts;
+  };
+
   const exportDxfSvg = () => {
     if (!dxfData) return;
     const { minX, minY, maxX, maxY } = dxfData.bounds;
@@ -582,8 +629,13 @@ export function FilesCadEngine({ mode }: { mode: string }) {
         elems.push(`<polyline fill="none" stroke="${stroke}" stroke-width="1.5" points="${pts}"/>`);
       } else if (e.type === 'CIRCLE' && e.cx !== undefined && e.cy !== undefined && e.r !== undefined) {
         elems.push(`<circle cx="${e.cx}" cy="${maxY - e.cy + minY}" r="${e.r}" fill="none" stroke="${stroke}" stroke-width="1.5"/>`);
+      } else if (e.type === 'ARC' && e.cx !== undefined && e.cy !== undefined && e.r !== undefined) {
+        const pts = arcPoints(e.cx, e.cy, e.r, e.startAngle, e.endAngle)
+          .map((p) => `${p.x.toFixed(3)},${(maxY - p.y + minY).toFixed(3)}`)
+          .join(' ');
+        elems.push(`<polyline fill="none" stroke="${stroke}" stroke-width="1.5" points="${pts}"/>`);
       } else if ((e.type === 'TEXT' || e.type === 'MTEXT') && e.x1 !== undefined && e.y1 !== undefined && e.text) {
-        elems.push(`<text x="${e.x1}" y="${maxY - e.y1 + minY}" fill="${stroke}" font-family="monospace" font-size="${e.height ?? 12}">${e.text}</text>`);
+        elems.push(`<text x="${e.x1}" y="${maxY - e.y1 + minY}" fill="${stroke}" font-family="monospace" font-size="${e.height ?? 12}">${escapeXml(e.text)}</text>`);
       }
     });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - 10} ${minY - 10} ${w + 20} ${h + 20}" style="background:#06090e">${elems.join('')}</svg>`;
@@ -592,35 +644,57 @@ export function FilesCadEngine({ mode }: { mode: string }) {
 
   const exportDxfPdf = async () => {
     if (!dxfData) return;
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([841.89, 595.28]); // A4 Landscape
-    const font = await doc.embedFont(StandardFonts.Courier);
-    const { minX, minY, maxX, maxY } = dxfData.bounds;
-    const scale = Math.min(760 / Math.max(1, maxX - minX), 515 / Math.max(1, maxY - minY));
-    const px = (x: number) => 40 + (x - minX) * scale;
-    const py = (y: number) => 40 + (y - minY) * scale;
+    try {
+      const doc = await PDFDocument.create();
+      const page = doc.addPage([841.89, 595.28]); // A4 Landscape
+      const font = await doc.embedFont(StandardFonts.Courier);
+      const { minX, minY, maxX, maxY } = dxfData.bounds;
+      const scale = Math.min(760 / Math.max(1, maxX - minX), 515 / Math.max(1, maxY - minY));
+      const px = (x: number) => 40 + (x - minX) * scale;
+      const py = (y: number) => 40 + (y - minY) * scale;
+      let replacedChars = 0;
 
-    dxfData.entities.forEach((e) => {
-      if (hiddenLayers.has(e.layer)) return;
-      const col = rgb(0.05, 0.2, 0.15);
-      if (e.type === 'LINE' && e.x1 !== undefined && e.y1 !== undefined && e.x2 !== undefined && e.y2 !== undefined) {
-        page.drawLine({ start: { x: px(e.x1), y: py(e.y1) }, end: { x: px(e.x2), y: py(e.y2) }, thickness: 1, color: col });
-      } else if (e.points && e.points.length > 1) {
-        for (let i = 0; i + 1 < e.points.length; i += 1) {
-          page.drawLine({
-            start: { x: px(e.points[i].x), y: py(e.points[i].y) },
-            end: { x: px(e.points[i + 1].x), y: py(e.points[i + 1].y) },
-            thickness: 1,
-            color: col,
-          });
+      dxfData.entities.forEach((e) => {
+        if (hiddenLayers.has(e.layer)) return;
+        const col = rgb(0.05, 0.2, 0.15);
+        if (e.type === 'LINE' && e.x1 !== undefined && e.y1 !== undefined && e.x2 !== undefined && e.y2 !== undefined) {
+          page.drawLine({ start: { x: px(e.x1), y: py(e.y1) }, end: { x: px(e.x2), y: py(e.y2) }, thickness: 1, color: col });
+        } else if (e.points && e.points.length > 1) {
+          for (let i = 0; i + 1 < e.points.length; i += 1) {
+            page.drawLine({
+              start: { x: px(e.points[i].x), y: py(e.points[i].y) },
+              end: { x: px(e.points[i + 1].x), y: py(e.points[i + 1].y) },
+              thickness: 1,
+              color: col,
+            });
+          }
+        } else if (e.type === 'CIRCLE' && e.cx !== undefined && e.cy !== undefined && e.r !== undefined) {
+          page.drawCircle({ x: px(e.cx), y: py(e.cy), size: e.r * scale, borderWidth: 1, borderColor: col });
+        } else if (e.type === 'ARC' && e.cx !== undefined && e.cy !== undefined && e.r !== undefined) {
+          const pts = arcPoints(e.cx, e.cy, e.r, e.startAngle, e.endAngle);
+          for (let i = 0; i + 1 < pts.length; i += 1) {
+            page.drawLine({
+              start: { x: px(pts[i].x), y: py(pts[i].y) },
+              end: { x: px(pts[i + 1].x), y: py(pts[i + 1].y) },
+              thickness: 1,
+              color: col,
+            });
+          }
+        } else if ((e.type === 'TEXT' || e.type === 'MTEXT') && e.x1 !== undefined && e.y1 !== undefined && e.text) {
+          const cleaned = sanitizeForPdfFont(e.text, font);
+          replacedChars += cleaned.replaced;
+          page.drawText(cleaned.safe, { x: px(e.x1), y: py(e.y1), size: Math.max(8, (e.height ?? 10) * scale), font, color: col });
         }
-      } else if (e.type === 'CIRCLE' && e.cx !== undefined && e.cy !== undefined && e.r !== undefined) {
-        page.drawCircle({ x: px(e.cx), y: py(e.cy), size: e.r * scale, borderWidth: 1, borderColor: col });
-      } else if ((e.type === 'TEXT' || e.type === 'MTEXT') && e.x1 !== undefined && e.y1 !== undefined && e.text) {
-        page.drawText(e.text, { x: px(e.x1), y: py(e.y1), size: Math.max(8, (e.height ?? 10) * scale), font, color: col });
-      }
-    });
-    downloadBytes(await doc.save(), 'cad-drawing.pdf', 'application/pdf');
+      });
+      downloadBytes(await doc.save(), 'cad-drawing.pdf', 'application/pdf');
+      setStatus(
+        replacedChars > 0
+          ? `Exported cad-drawing.pdf (${replacedChars} non-Latin character(s) replaced with "?" for standard PDF font).`
+          : 'Exported cad-drawing.pdf.'
+      );
+    } catch (err) {
+      setStatus(`Error exporting PDF: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
   };
 
   return (
@@ -719,14 +793,26 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               disabled={files.length === 0}
               onClick={async () => {
                 const zip = new JSZip();
-                for (const f of files) zip.file(f.name, f);
+                const used = new Set<string>();
+                for (const f of files) {
+                  const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+                  let entryName = rel;
+                  let n = 2;
+                  while (used.has(entryName)) {
+                    const dot = rel.lastIndexOf('.');
+                    entryName = dot > 0 ? `${rel.slice(0, dot)}_${n}${rel.slice(dot)}` : `${rel}_${n}`;
+                    n += 1;
+                  }
+                  used.add(entryName);
+                  zip.file(entryName, f);
+                }
                 const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
                 downloadBlob(blob, 'archive.zip');
                 setStatus(`Created archive.zip (${formatBytes(blob.size)})`);
               }}
               className="terminal-btn-primary px-4 py-2 rounded cursor-pointer"
             >
-              CREATE_.ZIP_FROM_{files.length}_FILE(S)
+              Create ZIP ({files.length} files)
             </button>
           </div>
           {zipEntries.length > 0 && (
@@ -796,15 +882,26 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               disabled={files.length === 0}
               onClick={async () => {
                 const zip = new JSZip();
+                const used = new Set<string>();
                 files.forEach((f, idx) => {
-                  const base = renameFind ? f.name.split(renameFind).join(renameReplace) : f.name;
-                  zip.file(`${renamePrefix}${String(idx + 1).padStart(2, '0')}_${base}`, f);
+                  const dot = f.name.lastIndexOf('.');
+                  const stem = dot > 0 ? f.name.slice(0, dot) : f.name;
+                  const ext = dot > 0 ? f.name.slice(dot) : '';
+                  const nextStem = renameFind ? stem.split(renameFind).join(renameReplace) : stem;
+                  let outName = `${renamePrefix}${String(idx + 1).padStart(2, '0')}_${nextStem}${ext}`;
+                  let n = 2;
+                  while (used.has(outName)) {
+                    outName = `${renamePrefix}${String(idx + 1).padStart(2, '0')}_${nextStem}_${n}${ext}`;
+                    n += 1;
+                  }
+                  used.add(outName);
+                  zip.file(outName, f);
                 });
                 downloadBlob(await zip.generateAsync({ type: 'blob' }), 'renamed-files.zip');
               }}
               className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
             >
-              DOWNLOAD_RENAMED_ZIP
+              Download renamed ZIP
             </button>
           </div>
           <CodeBlock title="Duplicate check" value={dupeReport} filename="batch-audit.txt" />
@@ -846,10 +943,12 @@ export function FilesCadEngine({ mode }: { mode: string }) {
                 if (!primaryBytes) return;
                 try {
                   const dec = await decryptAesGcmBytes(primaryBytes, cryptoPass);
-                  downloadBytes(dec, (files[0]?.name ?? 'decrypted').replace(/\.a2aenc$/, ''));
+                  const orig = files[0]?.name ?? 'decrypted';
+                  const outName = orig === '.a2aenc' ? 'decrypted' : orig.replace(/\.a2aenc$/i, '') || 'decrypted';
+                  downloadBytes(dec, outName);
                   setStatus('Decrypted file successfully.');
                 } catch (err) {
-                  setStatus(`ERROR: ${err instanceof Error ? err.message : 'Decryption failed'}`);
+                  setStatus(`Error: ${err instanceof Error && err.message ? err.message : 'Decryption failed — check passphrase or file.'}`);
                 }
               }}
               className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
@@ -867,12 +966,16 @@ export function FilesCadEngine({ mode }: { mode: string }) {
                 type="button"
                 disabled={!cryptoPass}
                 onClick={async () => {
-                  const enc = await encryptAesGcmBytes(new TextEncoder().encode(cryptoPlainText), cryptoPass);
-                  setCryptoResultText(btoa(String.fromCharCode(...enc)));
+                  try {
+                    const enc = await encryptAesGcmBytes(new TextEncoder().encode(cryptoPlainText), cryptoPass);
+                    setCryptoResultText(bytesToBase64(enc));
+                  } catch (err) {
+                    setCryptoResultText(`Error: ${err instanceof Error && err.message ? err.message : 'Encryption failed.'}`);
+                  }
                 }}
                 className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
               >
-                ENCRYPT_TEXT
+                Encrypt text
               </button>
               <button
                 type="button"
@@ -939,10 +1042,6 @@ export function FilesCadEngine({ mode }: { mode: string }) {
 
               <canvas
                 ref={dxfCanvasRef}
-                onWheel={(e) => {
-                  e.preventDefault();
-                  setZoom((z) => Math.max(0.2, Math.min(12, z * (e.deltaY < 0 ? 1.12 : 0.9))));
-                }}
                 onMouseDown={(e) => {
                   dragPanRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
                 }}

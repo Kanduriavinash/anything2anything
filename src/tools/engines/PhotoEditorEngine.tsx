@@ -117,8 +117,28 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
     setFlipH(false);
     setFlipV(false);
     setEffect('none');
+    setTopText('');
+    setBottomText('');
+    setWatermarkText('');
+    setOverlayOpacity(1);
     setBoxes([]);
   };
+
+  useEffect(() => {
+    if (!dragBox) return;
+    const onWinUp = () => {
+      const nx = Math.min(dragBox.sx, dragBox.cx);
+      const ny = Math.min(dragBox.sy, dragBox.cy);
+      const nw = Math.abs(dragBox.cx - dragBox.sx);
+      const nh = Math.abs(dragBox.cy - dragBox.sy);
+      if (nw > 0.01 && nh > 0.01) {
+        setBoxes((prev) => [...prev, { nx, ny, nw, nh, kind: redactKind }]);
+      }
+      setDragBox(null);
+    };
+    window.addEventListener('mouseup', onWinUp);
+    return () => window.removeEventListener('mouseup', onWinUp);
+  }, [dragBox, redactKind]);
 
   const loadSample = useCallback(async () => {
     const c = document.createElement('canvas');
@@ -513,7 +533,16 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRotate((r) => (r + 90) % 360)}
+                  onClick={() => {
+                    setRotate((r) => (r + 90) % 360);
+                    setBoxes((prev) => prev.map((b) => ({
+                      ...b,
+                      nx: 1 - b.ny - b.nh,
+                      ny: b.nx,
+                      nw: b.nh,
+                      nh: b.nw,
+                    })));
+                  }}
                   className="terminal-btn-secondary p-1.5 rounded cursor-pointer"
                   title="Rotate 90° CW"
                 >
@@ -521,7 +550,10 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFlipH((v) => !v)}
+                  onClick={() => {
+                    setFlipH((v) => !v);
+                    setBoxes((prev) => prev.map((b) => ({ ...b, nx: 1 - b.nx - b.nw })));
+                  }}
                   className="terminal-btn-secondary p-1.5 rounded cursor-pointer"
                   title="Flip Horizontal"
                 >
@@ -529,7 +561,10 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFlipV((v) => !v)}
+                  onClick={() => {
+                    setFlipV((v) => !v);
+                    setBoxes((prev) => prev.map((b) => ({ ...b, ny: 1 - b.ny - b.nh })));
+                  }}
                   className="terminal-btn-secondary p-1.5 rounded cursor-pointer"
                   title="Flip Vertical"
                 >
@@ -550,7 +585,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                   onClick={() => setImgEl(null)}
                   className="terminal-btn-secondary px-2.5 py-1 rounded font-mono text-[11px] cursor-pointer"
                 >
-                  SWAP_IMAGE
+                  Change image
                 </button>
                 <select
                   value={exportFmt}
@@ -584,17 +619,6 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                   if (!dragBox) return;
                   const pt = toNormPoint(e);
                   setDragBox({ ...dragBox, cx: pt.nx, cy: pt.ny });
-                }}
-                onMouseUp={() => {
-                  if (!dragBox) return;
-                  const nx = Math.min(dragBox.sx, dragBox.cx);
-                  const ny = Math.min(dragBox.sy, dragBox.cy);
-                  const nw = Math.abs(dragBox.cx - dragBox.sx);
-                  const nh = Math.abs(dragBox.cy - dragBox.sy);
-                  if (nw > 0.01 && nh > 0.01) {
-                    setBoxes((prev) => [...prev, { nx, ny, nw, nh, kind: redactKind }]);
-                  }
-                  setDragBox(null);
                 }}
                 className={`max-w-full max-h-[60vh] object-contain ${tab === 'redact' ? 'cursor-crosshair' : ''}`}
               />

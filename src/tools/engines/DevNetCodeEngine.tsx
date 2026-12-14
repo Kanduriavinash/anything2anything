@@ -8,19 +8,121 @@ type DevNetTab = 'http' | 'url' | 'net' | 'format' | 'playground' | 'git' | 'sys
 
 function resolveTab(mode: string): DevNetTab {
   if (['http', 'curl-gen', 'curl-conv', 'fetch-gen', 'axios-gen', 'httpie-gen'].includes(mode)) return 'http';
-  if (['url-parser', 'url-cleaner', 'utm-cleaner', 'query-builder', 'query-parser', 'utm-builder', 'github-url'].includes(mode)) return 'url';
+  if (['url-parser', 'url-cleaner', 'utm-cleaner', 'query-builder', 'query-parser', 'utm-builder'].includes(mode)) return 'url';
   if (['subnet', 'cidr-split', 'ip-range-cidr', 'ipv6', 'ip-conv'].includes(mode)) return 'net';
   if (['sql-fmt', 'sql-min', 'sql-insert', 'sql-in', 'yaml-fmt', 'xml-fmt', 'xml-val', 'html-fmt', 'html-min', 'css-fmt', 'css-min'].includes(mode)) return 'format';
   if (['html-play', 'css-play', 'js-play', 'code-image'].includes(mode)) return 'playground';
-  if (['git', 'gitignore', 'commit', 'branch', 'semver-calc', 'semver-parse', 'chmod', 'timestamp', 'cron', 'ascii-table'].includes(mode)) return 'git';
+  if (['git', 'gitignore', 'commit', 'branch', 'github-url', 'semver-calc', 'semver-parse', 'chmod', 'timestamp', 'cron'].includes(mode)) return 'git';
   return 'sys';
 }
 
-function ipToInt(ip: string): number {
-  return ip.split('.').reduce((acc, oct) => ((acc << 8) + (parseInt(oct, 10) & 255)) >>> 0, 0);
+function parseIpv4(ip: string): number | null {
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4) return null;
+  let acc = 0;
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const n = Number(p);
+    if (n < 0 || n > 255) return null;
+    acc = ((acc << 8) + n) >>> 0;
+  }
+  return acc >>> 0;
 }
+
 function intToIp(n: number): string {
   return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+
+function expandIpv6(addr: string): string {
+  const trimmed = addr.trim();
+  if (!trimmed) return '';
+  if ((trimmed.match(/::/g) ?? []).length > 1) return 'Invalid IPv6 (multiple ::)';
+  const [leftRaw, rightRaw] = trimmed.split('::');
+  const left = leftRaw ? leftRaw.split(':').filter((p) => p.length > 0) : [];
+  const right = rightRaw !== undefined && rightRaw ? rightRaw.split(':').filter((p) => p.length > 0) : [];
+  const groups =
+    rightRaw !== undefined
+      ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+      : left;
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-fA-F]{1,4}$/.test(g))) {
+    return 'Invalid IPv6 address';
+  }
+  return groups.map((g) => g.toLowerCase().padStart(4, '0')).join(':');
+}
+
+function shellQuote(s: string): string {
+  return `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+function minifySqlPreservingStrings(sql: string): string {
+  let out = '';
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < sql.length; i += 1) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (quote) {
+      out += ch;
+      if (ch === quote) {
+        if (next === quote) {
+          out += next;
+          i += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (ch === '-' && next === '-') {
+      while (i < sql.length && sql[i] !== '\n') i += 1;
+      out += ' ';
+    } else if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i += 1;
+      i += 1;
+      out += ' ';
+    } else {
+      out += ch;
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function parseCurlCommand(cmd: string): {
+  url?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  headers: string[];
+  body?: string;
+} {
+  const tokens: string[] = [];
+  const re = /'([^']*)'|"((?:\\.|[^"\\])*)"|(\S+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cmd)) !== null) {
+    tokens.push(m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(["\\$`])/g, '$1') : m[3]));
+  }
+  let url: string | undefined;
+  let method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined;
+  const headers: string[] = [];
+  let body: string | undefined;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if ((t === '-X' || t === '--request') && tokens[i + 1]) {
+      const upper = tokens[++i].toUpperCase();
+      if (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(upper)) {
+        method = upper as typeof method;
+      }
+    } else if ((t === '-H' || t === '--header') && tokens[i + 1]) {
+      headers.push(tokens[++i]);
+    } else if (['-d', '--data', '--data-raw', '--data-binary'].includes(t) && tokens[i + 1]) {
+      body = tokens[++i];
+    } else if (/^https?:\/\//i.test(t)) {
+      url = t;
+    }
+  }
+  if (!method && body !== undefined) method = 'POST';
+  return { url, method, headers, body };
 }
 
 export function DevNetCodeEngine({ mode }: { mode: string }) {
@@ -56,6 +158,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
   const [playJs, setPlayJs] = useState('console.log("Sandboxed JS running at", new Date().toISOString());\ndocument.getElementById("out").textContent = "Computed 2^10 = " + (2 ** 10);');
   const [playLogs, setPlayLogs] = useState<string[]>([]);
   const codeImgRef = useRef<HTMLCanvasElement>(null);
+  const sandboxIframeRef = useRef<HTMLIFrameElement>(null);
 
   // Git / SemVer / Chmod / Cron / Timestamp
   const [chmodOctal, setChmodOctal] = useState(0o755);
@@ -113,20 +216,18 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
   };
 
   const generatedSnippets = useMemo(() => {
-    const curl = `curl -X ${method} "${httpUrl}"${
-      httpHeaders.trim()
-        ? ' ' + httpHeaders.split('\n').filter(Boolean).map((h) => `-H "${h.trim()}"`).join(' ')
-        : ''
-    }${method !== 'GET' ? ` -d '${httpBody.replace(/\n/g, '')}'` : ''}`;
-    const fetchCode = `const res = await fetch("${httpUrl}", {\n  method: "${method}",\n  headers: { ${httpHeaders
-      .split('\n')
+    const headersList = httpHeaders.split('\n').map((h) => h.trim()).filter(Boolean);
+    const curl = `curl -X ${method} ${shellQuote(httpUrl)}${
+      headersList.length > 0 ? ' ' + headersList.map((h) => `-H ${shellQuote(h)}`).join(' ') : ''
+    }${method !== 'GET' ? ` -d ${shellQuote(httpBody.replace(/\r?\n/g, ''))}` : ''}`;
+    const fetchCode = `const res = await fetch(${JSON.stringify(httpUrl)}, {\n  method: ${JSON.stringify(method)},\n  headers: { ${headersList
       .filter((l) => l.includes(':'))
       .map((l) => {
         const [k, ...v] = l.split(':');
         return `${JSON.stringify(k.trim())}: ${JSON.stringify(v.join(':').trim())}`;
       })
       .join(', ')} }${method !== 'GET' ? `,\n  body: ${JSON.stringify(httpBody)}` : ''}\n});\nconsole.log(await res.json());`;
-    return `${curl}\n\n// --- JavaScript Fetch ---\n${fetchCode}\n\n# --- HTTPie ---\nhttp ${method} "${httpUrl}"`;
+    return `${curl}\n\n// --- JavaScript Fetch ---\n${fetchCode}\n\n# --- HTTPie ---\nhttp ${method} ${shellQuote(httpUrl)}`;
   }, [method, httpUrl, httpHeaders, httpBody]);
 
   const parsedUrlInfo = useMemo(() => {
@@ -156,17 +257,18 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
 
   const subnetInfo = useMemo(() => {
     const [ipPart, maskStr] = cidrInput.trim().split('/');
-    const prefix = Math.max(0, Math.min(32, parseInt(maskStr ?? '24', 10) || 24));
-    const ipInt = ipToInt(ipPart || '192.168.1.0');
+    const parsedMask = maskStr !== undefined && maskStr !== '' ? Number(maskStr) : 24;
+    const prefix = Number.isNaN(parsedMask) ? 24 : Math.max(0, Math.min(32, Math.floor(parsedMask)));
+    const ipInt = parseIpv4(ipPart || '192.168.1.0');
+    const ipv6Expanded = expandIpv6(ipv6Input);
+    if (ipInt === null) {
+      return { error: 'Invalid IPv4 CIDR address (each octet must be 0-255).', ipv6Expanded };
+    }
     const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
     const net = (ipInt & mask) >>> 0;
     const bcast = (net | (~mask >>> 0)) >>> 0;
     const totalHosts = Math.pow(2, 32 - prefix);
     const usable = prefix >= 31 ? totalHosts : Math.max(0, totalHosts - 2);
-    const ipv6Expanded = ipv6Input
-      .split(':')
-      .map((g) => g.padStart(4, '0'))
-      .join(':');
     const cidrSubnets: string[] = [];
     if (splitPrefix > prefix && splitPrefix <= 32) {
       const step = Math.pow(2, 32 - splitPrefix);
@@ -174,20 +276,29 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
       for (let i = 0; i < count; i += 1) cidrSubnets.push(`${intToIp((net + i * step) >>> 0)}/${splitPrefix}`);
     }
     const rangeCidrs: string[] = [];
-    let rs = ipToInt(rangeStartIp);
-    const re = ipToInt(rangeEndIp);
-    while (rs <= re && rangeCidrs.length < 32) {
-      let maxSize = 32;
-      while (maxSize > 0) {
-        const maskCheck = (0xffffffff << (32 - (maxSize - 1))) >>> 0;
-        if ((rs & maskCheck) >>> 0 !== rs) break;
-        maxSize -= 1;
+    let rs: number | null = parseIpv4(rangeStartIp);
+    const re: number | null = parseIpv4(rangeEndIp);
+    let rangeTruncated = false;
+    if (rs !== null && re !== null && rs <= re) {
+      while (rs <= re) {
+        if (rangeCidrs.length >= 64) {
+          rangeTruncated = true;
+          break;
+        }
+        let maxSize = 32;
+        while (maxSize > 0) {
+          const maskCheck = (0xffffffff << (32 - (maxSize - 1))) >>> 0;
+          if ((rs & maskCheck) >>> 0 !== rs) break;
+          maxSize -= 1;
+        }
+        const xSize = 32 - Math.floor(Math.log2(re - rs + 1));
+        const pfx = Math.max(maxSize, xSize);
+        rangeCidrs.push(`${intToIp(rs)}/${pfx}`);
+        const step = Math.pow(2, 32 - pfx);
+        const nextRs: number = rs + step;
+        if (nextRs > 0xffffffff) break;
+        rs = nextRs >>> 0;
       }
-      const xSize = 32 - Math.floor(Math.log2(re - rs + 1));
-      const pfx = Math.max(maxSize, xSize);
-      rangeCidrs.push(`${intToIp(rs)}/${pfx}`);
-      rs = (rs + Math.pow(2, 32 - pfx)) >>> 0;
-      if (rs === 0) break;
     }
     return {
       network: intToIp(net),
@@ -201,12 +312,13 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
       ipv6Expanded,
       cidrSubnets,
       rangeCidrs,
+      ...(rangeTruncated ? { rangeNote: 'Showing first 64 CIDR blocks' } : {}),
     };
   }, [cidrInput, ipv6Input, splitPrefix, rangeStartIp, rangeEndIp]);
 
   const formattedCode = useMemo(() => {
     if (fmtKind === 'sql') {
-      if (mode === 'sql-min') return fmtInput.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim();
+      if (mode === 'sql-min') return minifySqlPreservingStrings(fmtInput);
       if (mode === 'sql-in') {
         const items = fmtInput.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
         return `WHERE id IN (${items.map((x) => (/^\d+$/.test(x) ? x : `'${x.replace(/'/g, "''")}'`)).join(', ')})`;
@@ -268,15 +380,17 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
   };
 
   const sandboxSrcDoc = useMemo(() => {
+    const safeJs = playJs.replace(/<\/script/gi, '<\\/script');
     return `<!doctype html><html><body>${playHtml}<script>
       const origLog = console.log;
       console.log = (...args) => { parent.postMessage({ a2aLog: args.map(String).join(' ') }, '*'); origLog(...args); };
-      try { ${playJs} } catch (e) { console.log('ERROR: ' + e.message); }
+      try { ${safeJs} } catch (e) { console.log('ERROR: ' + e.message); }
     </script></body></html>`;
   }, [playHtml, playJs]);
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
+      if (e.source !== sandboxIframeRef.current?.contentWindow) return;
       if (e.data && typeof e.data.a2aLog === 'string') {
         setPlayLogs((prev) => [...prev.slice(-20), e.data.a2aLog]);
       }
@@ -359,14 +473,15 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
               <button
                 type="button"
                 onClick={() => {
-                  const urlM = curlPaste.match(/https?:\/\/[^\s'"]+/);
-                  const methM = curlPaste.match(/-X\s+(\w+)/i);
-                  if (urlM) setHttpUrl(urlM[0]);
-                  if (methM) setMethod(methM[1].toUpperCase() as typeof method);
+                  const parsed = parseCurlCommand(curlPaste);
+                  if (parsed.url) setHttpUrl(parsed.url);
+                  if (parsed.method) setMethod(parsed.method);
+                  if (parsed.headers.length > 0) setHttpHeaders(parsed.headers.join('\n'));
+                  if (parsed.body !== undefined) setHttpBody(parsed.body);
                 }}
                 className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer"
               >
-                PARSE_CURL
+                Parse cURL
               </button>
             </div>
           </div>
@@ -434,7 +549,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
             <button type="button" onClick={() => setPlayLogs([])} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Play className="w-3.5 h-3.5" /><span>Clear logs</span></button>
             <button type="button" onClick={drawCodeToCanvas} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Export as PNG</button>
           </div>
-          <iframe title="Sandbox" sandbox="allow-scripts" srcDoc={sandboxSrcDoc} className="w-full h-44 rounded border border-[var(--border-subtle)] bg-[#070a0e]" />
+          <iframe ref={sandboxIframeRef} title="Sandbox" sandbox="allow-scripts" srcDoc={sandboxSrcDoc} className="w-full h-44 rounded border border-[var(--border-subtle)] bg-[#070a0e]" />
           <CodeBlock title="Console output" value={playLogs.join('\n')} filename="console.log" />
           <canvas ref={codeImgRef} className="hidden" />
         </div>
@@ -473,23 +588,25 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
           <div className="terminal-panel rounded-lg p-4 space-y-2">
             <div className="text-[var(--accent-emerald)]">Unix timestamp &amp; cron</div>
             <input type="number" value={epochSec} onChange={(e) => setEpochSec(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded" />
-            <div className="text-[var(--text-secondary)]">ISO: {new Date(epochSec * 1000).toISOString()}</div>
+            <div className="text-[var(--text-secondary)]">
+              ISO: {Number.isFinite(epochSec) && Math.abs(epochSec * 1000) <= 8.64e15 ? new Date(epochSec * 1000).toISOString() : 'Out of valid Date range'}
+            </div>
             <input value={cronExpr} onChange={(e) => setCronExpr(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-2" />
             <div className="text-[var(--accent-amber)]">{cronSummary}</div>
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-2">
-            <div className="text-[var(--accent-emerald)]">SEMVER &amp; CONVENTIONAL_COMMIT</div>
+            <div className="text-[var(--accent-emerald)]">SemVer &amp; conventional commit</div>
             <div className="flex gap-2">
               <input value={semverStr} onChange={(e) => setSemverStr(e.target.value)} className="terminal-input flex-1 px-2 py-1 rounded" />
               <button type="button" onClick={() => {
-                const [a, b, c] = semverStr.split('.').map(Number);
-                if (!Number.isNaN(a)) setSemverStr(`${a}.${b || 0}.${(c || 0) + 1}`);
-              }} className="terminal-btn-secondary px-2 py-1 rounded">+PATCH</button>
+                const m = semverStr.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/);
+                if (m) setSemverStr(`${m[1]}.${m[2]}.${Number(m[3]) + 1}${m[4] ?? ''}${m[5] ?? ''}`);
+              }} className="terminal-btn-secondary px-2 py-1 rounded cursor-pointer">+PATCH</button>
               <button type="button" onClick={() => {
-                const [a, b] = semverStr.split('.').map(Number);
-                if (!Number.isNaN(a)) setSemverStr(`${a}.${(b || 0) + 1}.0`);
-              }} className="terminal-btn-secondary px-2 py-1 rounded">+MINOR</button>
+                const m = semverStr.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/);
+                if (m) setSemverStr(`${m[1]}.${Number(m[2]) + 1}.0${m[4] ?? ''}${m[5] ?? ''}`);
+              }} className="terminal-btn-secondary px-2 py-1 rounded cursor-pointer">+MINOR</button>
             </div>
             <div className="flex gap-2 pt-2">
               <select value={commitType} onChange={(e) => setCommitType(e.target.value)} className="terminal-input px-2 py-1 rounded">

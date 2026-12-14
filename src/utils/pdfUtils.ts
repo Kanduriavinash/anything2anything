@@ -1,15 +1,48 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export { pdfjsLib };
 
+export function sanitizeForPdfFont(text: string, font: PDFFont): { safe: string; replaced: number } {
+  let replaced = 0;
+  let safe = '';
+  for (const ch of text) {
+    if (ch === '\n' || ch === '\r' || ch === '\t') {
+      safe += ch === '\t' ? '  ' : ch;
+      continue;
+    }
+    try {
+      font.encodeText(ch);
+      safe += ch;
+    } catch {
+      safe += '?';
+      replaced += 1;
+    }
+  }
+  return { safe, replaced };
+}
+
 export async function loadPdfJsDoc(bytes: Uint8Array | ArrayBuffer) {
-  const data = bytes instanceof Uint8Array ? new Uint8Array(bytes) : new Uint8Array(bytes);
+  const data = new Uint8Array(bytes);
   const task = pdfjsLib.getDocument({ data });
   return task.promise;
+}
+
+export async function withPdfJsDoc<T>(
+  bytes: Uint8Array | ArrayBuffer,
+  fn: (doc: pdfjsLib.PDFDocumentProxy) => Promise<T>
+): Promise<T> {
+  const data = new Uint8Array(bytes);
+  const task = pdfjsLib.getDocument({ data });
+  try {
+    const doc = await task.promise;
+    return await fn(doc);
+  } finally {
+    await task.destroy().catch(() => {});
+  }
 }
 
 export async function renderPdfPageToCanvas(
@@ -135,9 +168,13 @@ export async function encryptAesGcmBytes(plainBytes: Uint8Array, password: strin
 }
 
 export async function decryptAesGcmBytes(encryptedBytes: Uint8Array, password: string): Promise<Uint8Array> {
+  // Header (8) + salt (16) + iv (12) + GCM auth tag (16) = 52 bytes minimum
+  if (encryptedBytes.length < 52) {
+    throw new Error('Invalid or truncated .a2aenc container (file is too short).');
+  }
   const magic = new TextDecoder().decode(encryptedBytes.slice(0, 8));
   if (magic !== 'A2AENC01') {
-    throw new Error('Invalid .a2aenc container magic header');
+    throw new Error('Invalid .a2aenc container magic header.');
   }
   const salt = encryptedBytes.slice(8, 24);
   const iv = encryptedBytes.slice(24, 36);
@@ -156,6 +193,10 @@ export async function decryptAesGcmBytes(encryptedBytes: Uint8Array, password: s
     false,
     ['decrypt']
   );
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
-  return new Uint8Array(plain);
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+    return new Uint8Array(plain);
+  } catch {
+    throw new Error('Decryption failed — wrong passphrase or corrupted file.');
+  }
 }

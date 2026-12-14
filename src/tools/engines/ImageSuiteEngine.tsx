@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 import JSZip from 'jszip';
 import { GifReader } from 'omggif';
@@ -161,6 +162,12 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
   const [exifLines, setExifLines] = useState<string[]>([]);
   const [svgInput, setSvgInput] = useState('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect width="240" height="120" rx="16" fill="#070a0e"/><text x="120" y="70" fill="#10b981" font-family="monospace" font-size="28" text-anchor="middle">A2A SVG</text></svg>');
   const [svgScale, setSvgScale] = useState(2);
+  const [compareUrls, setCompareUrls] = useState<string[]>([]);
+  const compareUrlsRef = useRef<string[]>([]);
+  const extractedUrlsRef = useRef<string[]>([]);
+  const gifUrlRef = useRef<string | null>(null);
+  const camPhotoUrlRef = useRef<string | null>(null);
+  const camMountedRef = useRef(true);
 
   // Webcam
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -171,14 +178,34 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    camMountedRef.current = true;
+    return () => {
+      camMountedRef.current = false;
+      compareUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      extractedUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      if (gifUrlRef.current) URL.revokeObjectURL(gifUrlRef.current);
+      if (camPhotoUrlRef.current) URL.revokeObjectURL(camPhotoUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     setTab(resolveTab(mode));
   }, [mode]);
 
   const onLoadFiles = useCallback(async (incoming: File[]) => {
     setFiles(incoming);
     setStatusMsg('');
+    extractedUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+    extractedUrlsRef.current = [];
     setExtractedFrames([]);
+    if (gifUrlRef.current) {
+      URL.revokeObjectURL(gifUrlRef.current);
+      gifUrlRef.current = null;
+    }
     setGifUrl(null);
+    compareUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+    compareUrlsRef.current = [];
+    setCompareUrls([]);
 
     if (incoming.length > 0 && incoming[0].type === 'image/gif') {
       const buf = new Uint8Array(await incoming[0].arrayBuffer());
@@ -190,13 +217,30 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
         c.height = reader.height;
         const ctx = c.getContext('2d')!;
         const frameRgba = new Uint8ClampedArray(reader.width * reader.height * 4);
+        let prevSnapshot: Uint8ClampedArray | null = null;
         for (let i = 0; i < reader.numFrames(); i += 1) {
+          const info = reader.frameInfo(i);
+          if (info.disposal === 3) {
+            prevSnapshot = new Uint8ClampedArray(frameRgba);
+          }
           reader.decodeAndBlitFrameRGBA(i, frameRgba);
-          const id = new ImageData(frameRgba, reader.width, reader.height);
+          const id = new ImageData(new Uint8ClampedArray(frameRgba), reader.width, reader.height);
           ctx.putImageData(id, 0, 0);
           const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'));
-          frames.push({ idx: i + 1, blob, url: URL.createObjectURL(blob) });
+          const url = URL.createObjectURL(blob);
+          frames.push({ idx: i + 1, blob, url });
+          if (info.disposal === 2) {
+            // Restore frame sub-rect to transparent background
+            for (let row = info.y; row < info.y + info.height; row += 1) {
+              const start = (row * reader.width + info.x) * 4;
+              const end = start + info.width * 4;
+              frameRgba.fill(0, start, end);
+            }
+          } else if (info.disposal === 3 && prevSnapshot) {
+            frameRgba.set(prevSnapshot);
+          }
         }
+        extractedUrlsRef.current = frames.map((fr) => fr.url);
         setExtractedFrames(frames);
       } catch {
         // Not animated or fallback to Image
@@ -204,13 +248,17 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
     }
 
     const loadedImgs: HTMLImageElement[] = [];
+    const nextCompareUrls: string[] = [];
     for (const f of incoming) {
       try {
         loadedImgs.push(await loadImageFromFile(f));
+        nextCompareUrls.push(URL.createObjectURL(f));
       } catch {
         // skip non-raster
       }
     }
+    compareUrlsRef.current = nextCompareUrls;
+    setCompareUrls(nextCompareUrls);
     setImages(loadedImgs);
 
     if (incoming[0]) {
@@ -241,6 +289,10 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
       for (let y = 0; y < h; y += 1) {
         for (let x = 0; x < w; x += 1) {
           const i = (y * w + x) * 4;
+          if (data[i + 3] < 32) {
+            out += ' ';
+            continue;
+          }
           const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
           out += ramp[Math.min(ramp.length - 1, Math.floor(lum * ramp.length))];
         }
@@ -537,15 +589,17 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
   const splitImageTiles = async () => {
     if (!images[0]) return;
     const img = images[0];
-    const tileW = Math.floor(img.naturalWidth / splitCols);
-    const tileH = Math.floor(img.naturalHeight / splitRows);
+    const cols = Math.max(1, Math.floor(splitCols) || 1);
+    const rows = Math.max(1, Math.floor(splitRows) || 1);
+    const tileW = Math.max(1, Math.floor(img.naturalWidth / cols));
+    const tileH = Math.max(1, Math.floor(img.naturalHeight / rows));
     const zip = new JSZip();
     const c = document.createElement('canvas');
     c.width = tileW;
     c.height = tileH;
     const ctx = c.getContext('2d')!;
-    for (let r = 0; r < splitRows; r += 1) {
-      for (let col = 0; col < splitCols; col += 1) {
+    for (let r = 0; r < rows; r += 1) {
+      for (let col = 0; col < cols; col += 1) {
         ctx.clearRect(0, 0, tileW, tileH);
         ctx.drawImage(img, col * tileW, r * tileH, tileW, tileH, 0, 0, tileW, tileH);
         const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
@@ -580,21 +634,43 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
   };
 
   const exportSvgToPng = async () => {
-    const svgBlob = new Blob([svgInput], { type: 'image/svg+xml;charset=utf-8' });
-    const img = await loadImageFromFile(svgBlob);
-    const c = document.createElement('canvas');
-    c.width = Math.max(64, img.naturalWidth * svgScale);
-    c.height = Math.max(64, img.naturalHeight * svgScale);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    const pngBlob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'));
-    downloadBlob(pngBlob, `vector-${svgScale}x.png`);
+    try {
+      const vbMatch = svgInput.match(/viewBox\s*=\s*["']\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+      const hasW = /\bwidth\s*=\s*["'][\d.]+/i.test(svgInput);
+      const hasH = /\bheight\s*=\s*["'][\d.]+/i.test(svgInput);
+      let normalized = svgInput;
+      if (vbMatch && (!hasW || !hasH)) {
+        normalized = svgInput.replace(/<svg\b/i, `<svg width="${vbMatch[1]}" height="${vbMatch[2]}"`);
+      }
+      const svgBlob = new Blob([normalized], { type: 'image/svg+xml;charset=utf-8' });
+      const img = await loadImageFromFile(svgBlob);
+      const baseW = img.naturalWidth || (vbMatch ? Number(vbMatch[1]) : 300);
+      const baseH = img.naturalHeight || (vbMatch ? Number(vbMatch[2]) : 150);
+      const c = document.createElement('canvas');
+      c.width = Math.max(64, Math.round(baseW * svgScale));
+      c.height = Math.max(64, Math.round(baseH * svgScale));
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      const pngBlob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+      if (!pngBlob) throw new Error('PNG encoding failed');
+      downloadBlob(pngBlob, `vector-${svgScale}x.png`);
+    } catch (err) {
+      setStatusMsg(`Could not render SVG: ${err instanceof Error ? err.message : 'Invalid SVG markup'}`);
+    }
   };
 
   const startWebcam = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    setCamStream(stream);
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (!camMountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      setCamStream(stream);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      setStatusMsg(`Camera unavailable: ${err instanceof Error ? err.message : 'Permission denied'}`);
     }
   };
 
@@ -612,7 +688,10 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
     ctx.drawImage(v, 0, 0, c.width, c.height);
     c.toBlob((b) => {
       if (!b) return;
-      setCamPhotoUrl(URL.createObjectURL(b));
+      if (camPhotoUrlRef.current) URL.revokeObjectURL(camPhotoUrlRef.current);
+      const u = URL.createObjectURL(b);
+      camPhotoUrlRef.current = u;
+      setCamPhotoUrl(u);
       downloadBlob(b, `webcam-${Date.now()}.png`);
     }, 'image/png');
   };
@@ -784,9 +863,9 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
             <>
               <input type="range" min={0} max={100} value={compareSlider} onChange={(e) => setCompareSlider(Number(e.target.value))} className="w-full accent-[var(--accent-emerald)]" />
               <div className="relative overflow-hidden rounded border border-[var(--border-subtle)] max-w-3xl mx-auto">
-                <img src={images[1].src} alt="After" className="w-full h-auto block" />
+                <img src={compareUrls[1] ?? ''} alt="After" className="w-full h-auto block" />
                 <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - compareSlider}% 0 0)` }}>
-                  <img src={images[0].src} alt="Before" className="w-full h-auto block" />
+                  <img src={compareUrls[0] ?? ''} alt="Before" className="w-full h-auto block" />
                 </div>
                 <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--accent-emerald-bright)] pointer-events-none" style={{ left: `${compareSlider}%` }} />
               </div>
@@ -909,7 +988,10 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
                 c.width = images[0].naturalWidth;
                 c.height = images[0].naturalHeight;
                 c.getContext('2d')!.drawImage(images[0], 0, 0);
-                c.toBlob((b) => b && downloadBlob(b, `${stripExt(files[0]?.name ?? 'photo')}-clean.jpg`), 'image/jpeg', 0.94);
+                const origType = files[0]?.type;
+                const keepMime = origType === 'image/png' || origType === 'image/webp' ? origType : 'image/jpeg';
+                const ext = keepMime === 'image/png' ? 'png' : keepMime === 'image/webp' ? 'webp' : 'jpg';
+                c.toBlob((b) => b && downloadBlob(b, `${stripExt(files[0]?.name ?? 'photo')}-clean.${ext}`), keepMime, keepMime === 'image/png' ? undefined : 0.94);
               }}
               className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
             >
@@ -929,7 +1011,12 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
               rows={7}
               className="terminal-input w-full p-3 rounded"
             />
-            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4 flex items-center justify-center min-h-36" dangerouslySetInnerHTML={{ __html: svgInput }} />
+            <div
+              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4 flex items-center justify-center min-h-36"
+              dangerouslySetInnerHTML={{
+                __html: DOMPurify.sanitize(svgInput, { USE_PROFILES: { svg: true, svgFilters: true } }),
+              }}
+            />
           </div>
           <div className="flex items-center gap-3">
             <select value={svgScale} onChange={(e) => setSvgScale(Number(e.target.value))} className="terminal-input px-2.5 py-1.5 rounded">

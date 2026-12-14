@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
 import { RefreshCw } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
 import { copyToClipboard } from '../../utils/download';
@@ -87,12 +88,23 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
 
   // Typo / Layout
   const [basePx, setBasePx] = useState(16);
-  const [scaleRatio, setScaleRatio] = useState(1.25);
+  const [scaleRatio, setScaleRatio] = useState(mode === 'golden-ratio' ? 1.618 : 1.25);
   const [minVw, setMinVw] = useState(375);
   const [maxVw, setMaxVw] = useState(1440);
   const [minFont, setMinFont] = useState(18);
   const [maxFont, setMaxFont] = useState(44);
   const [customFontName, setCustomFontName] = useState<string | null>(null);
+  const [fontError, setFontError] = useState('');
+  const loadedFaceRef = useRef<FontFace | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loadedFaceRef.current) {
+        document.fonts.delete(loadedFaceRef.current);
+        loadedFaceRef.current = null;
+      }
+    };
+  }, []);
 
   // SVG
   const [svgCode, setSvgCode] = useState(
@@ -127,18 +139,30 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
   }, [cssKind, gradAngle, gradA, gradB, shadowBlur, shadowY, radTL, radTR, radBR, radBL]);
 
   const clampCss = useMemo(() => {
-    const slope = (maxFont - minFont) / Math.max(1, maxVw - minVw);
+    const rootPx = Math.max(1, basePx);
+    if (maxVw <= minVw) {
+      return `/* Set Max viewport greater than Min viewport (${minVw}px) for fluid clamp() */`;
+    }
+    const lo = Math.min(minFont, maxFont);
+    const hi = Math.max(minFont, maxFont);
+    const slope = (maxFont - minFont) / (maxVw - minVw);
     const intercept = minFont - slope * minVw;
-    return `font-size: clamp(${(minFont / 16).toFixed(3)}rem, ${(intercept / 16).toFixed(3)}rem + ${(slope * 100).toFixed(3)}vw, ${(maxFont / 16).toFixed(3)}rem);`;
-  }, [minFont, maxFont, minVw, maxVw]);
+    return `font-size: clamp(${(lo / rootPx).toFixed(3)}rem, ${(intercept / rootPx).toFixed(3)}rem + ${(slope * 100).toFixed(3)}vw, ${(hi / rootPx).toFixed(3)}rem);`;
+  }, [minFont, maxFont, minVw, maxVw, basePx]);
 
   const optimizedSvg = useMemo(() => {
     return svgCode
       .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<metadata[\s\S]*?<\/metadata>/gi, '')
       .replace(/>\s+</g, '><')
-      .replace(/\s{2,}/g, ' ')
       .trim();
   }, [svgCode]);
+
+  const sanitizedSvgPreview = useMemo(() => {
+    return DOMPurify.sanitize(optimizedSvg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+    });
+  }, [optimizedSvg]);
 
   return (
     <div className="space-y-4 font-mono text-xs">
@@ -198,8 +222,8 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
             <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
               <div className="text-[var(--text-secondary)]">HARMONIES &amp; 8-STEP TINTS/SHADES (CLICK TO COPY):</div>
               <div className="grid grid-cols-4 gap-2">
-                {harmonies.map((h) => (
-                  <button key={h} type="button" onClick={() => void copyToClipboard(h)} className="terminal-elevated p-2 rounded cursor-pointer">
+                {harmonies.map((h, idx) => (
+                  <button key={`${h}-${idx}`} type="button" onClick={() => void copyToClipboard(h)} className="terminal-elevated p-2 rounded cursor-pointer">
                     <div className="h-8 rounded mb-1" style={{ backgroundColor: h }} />
                     <div>{h}</div>
                   </button>
@@ -276,7 +300,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
                 cssKind === 'gradient'
                   ? { background: `linear-gradient(${gradAngle}deg, ${gradA}, ${gradB})`, borderRadius: 12 }
                   : cssKind === 'shadow'
-                    ? { background: '#111823', borderRadius: 12, boxShadow: `0px ${shadowY}px ${shadowBlur}px -4px rgba(16,185,129,0.5)` }
+                    ? { background: '#111823', borderRadius: 12, boxShadow: `0px ${shadowY}px ${shadowBlur}px -4px rgba(16, 185, 129, 0.45)` }
                     : cssKind === 'radius'
                       ? { background: gradA, borderRadius: `${radTL}% ${radTR}% ${radBR}% ${radBL}% / ${radBL}% ${radTL}% ${radTR}% ${radBR}%` }
                       : cssKind === 'glass'
@@ -313,12 +337,20 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  const face = new FontFace('A2ACustomPreview', await f.arrayBuffer());
-                  await face.load();
-                  document.fonts.add(face);
-                  setCustomFontName(f.name);
+                  setFontError('');
+                  try {
+                    const face = new FontFace('A2ACustomPreview', await f.arrayBuffer());
+                    await face.load();
+                    if (loadedFaceRef.current) document.fonts.delete(loadedFaceRef.current);
+                    loadedFaceRef.current = face;
+                    document.fonts.add(face);
+                    setCustomFontName(f.name);
+                  } catch {
+                    setFontError('Could not load that file as a valid font.');
+                  }
                 }}
               />
+              {fontError && <div className="text-xs text-[var(--accent-danger)]">{fontError}</div>}
               {customFontName && (
                 <div className="p-3 rounded bg-[var(--bg-input)] text-lg" style={{ fontFamily: 'A2ACustomPreview, sans-serif' }}>
                   {customFontName}: The quick brown fox jumps over 0123456789!
@@ -343,7 +375,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
                 return (
                   <div key={step} className="flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-1">
                     <span style={{ fontSize: Math.min(44, px) }}>Step {step}</span>
-                    <span className="text-[var(--accent-emerald)]">{px.toFixed(1)}px / {(px / 16).toFixed(2)}rem</span>
+                    <span className="text-[var(--accent-emerald)]">{px.toFixed(1)}px / {(px / Math.max(1, basePx)).toFixed(2)}rem</span>
                   </div>
                 );
               })}
@@ -356,9 +388,9 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <textarea rows={12} value={svgCode} onChange={(e) => setSvgCode(e.target.value)} className="terminal-input p-3 rounded" />
           <div className="space-y-3">
-            <div className="terminal-panel rounded-lg p-4 flex items-center justify-center min-h-40" dangerouslySetInnerHTML={{ __html: optimizedSvg }} />
+            <div className="terminal-panel rounded-lg p-4 flex items-center justify-center min-h-40" dangerouslySetInnerHTML={{ __html: sanitizedSvgPreview }} />
             <CodeBlock
-              title={`OPTIMIZED_SVG (${svgCode.length}B → ${optimizedSvg.length}B)`}
+              title={`Optimized SVG (${svgCode.length}B → ${optimizedSvg.length}B)`}
               value={optimizedSvg}
               filename="optimized.svg"
             />

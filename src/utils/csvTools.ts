@@ -44,7 +44,7 @@ export function parseDelimitedWithLines(text: string, delimiter: string): Parsed
           cell += ch;
         }
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && cell === '') {
       inQuotes = true;
     } else if (ch === delimiter) {
       row.push(cell);

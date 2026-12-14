@@ -6,6 +6,7 @@ import { Dices, Download, Play, RotateCcw, Square } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
 import { computeAgeYears, computeDateDiff } from '../../utils/dateMath';
 import { downloadBlob, downloadText, loadImageFromFile } from '../../utils/download';
+import { safeEvalMath } from '../../utils/safeMath';
 
 type UtilTab = 'qr' | 'barcode' | 'calc' | 'units' | 'finance' | 'time' | 'random';
 
@@ -32,7 +33,7 @@ const UNIT_FACTORS: Record<string, Record<string, number>> = {
 };
 
 function toRoman(num: number): string {
-  if (num <= 0 || num > 3999) return 'Out of range (1–3999)';
+  if (!Number.isFinite(num) || num < 1 || num > 3999) return 'Out of range (1–3999)';
   const pairs: Array<[number, string]> = [
     [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
     [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
@@ -49,8 +50,8 @@ function toRoman(num: number): string {
 }
 
 function numberToEnglishWords(n: number): string {
-  if (!Number.isFinite(n)) return '';
-  if (n === 0) return 'zero';
+  if (!Number.isFinite(n)) return 'Out of range';
+  if (Math.trunc(n) === 0) return n === 0 ? 'zero' : `${n < 0 ? 'negative ' : ''}zero (decimal part omitted)`;
   const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
     'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -59,8 +60,9 @@ function numberToEnglishWords(n: number): string {
     if (num < 100) return tens[Math.floor(num / 10)] + (num % 10 ? `-${ones[num % 10]}` : '');
     return `${ones[Math.floor(num / 100)]} hundred${num % 100 ? ` ${below1000(num % 100)}` : ''}`;
   };
-  const scales = ['', 'thousand', 'million', 'billion'];
+  const scales = ['', 'thousand', 'million', 'billion', 'trillion', 'quadrillion'];
   let num = Math.floor(Math.abs(n));
+  if (num >= 1e18) return 'Out of range';
   const parts: string[] = [];
   let sIdx = 0;
   while (num > 0) {
@@ -72,22 +74,8 @@ function numberToEnglishWords(n: number): string {
   return (n < 0 ? 'negative ' : '') + parts.join(' ');
 }
 
-function safeEvalMath(expr: string): string {
-  try {
-    const sanitized = expr
-      .replace(/\^/g, '**')
-      .replace(/\bpi\b/gi, 'Math.PI')
-      .replace(/\be\b/g, 'Math.E')
-      .replace(/\b(sin|cos|tan|sqrt|abs|log10|log|ceil|floor|round)\(/g, 'Math.$1(');
-    if (/[^0-9+\-*/().,%*\sMathPIEsincostanqrblgfud]/.test(sanitized)) {
-      return 'Unsupported token';
-    }
-    // eslint-disable-next-line no-new-func
-    const val = Function(`"use strict"; return (${sanitized})`)();
-    return Number.isFinite(val) ? String(val) : String(val);
-  } catch {
-    return 'Syntax Error';
-  }
+function escapeWifiField(val: string): string {
+  return val.replace(/([\\;,:"])/g, '\\$1');
 }
 
 export function UtilitiesStudioEngine({ mode }: { mode: string }) {
@@ -106,11 +94,13 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
   const [qrSize, setQrSize] = useState(320);
   const [qrSvg, setQrSvg] = useState('');
   const [qrPngUrl, setQrPngUrl] = useState('');
+  const [qrError, setQrError] = useState('');
   const [qrScanResult, setQrScanResult] = useState('');
 
   // Barcode
   const [bcValue, setBcValue] = useState(mode === 'ean' ? '5901234123457' : mode === 'upc' ? '012345678905' : 'A2A-2026-LOCAL');
   const [bcFmt, setBcFmt] = useState(mode === 'ean' ? 'EAN13' : mode === 'upc' ? 'UPC' : 'CODE128');
+  const [bcError, setBcError] = useState('');
   const bcSvgRef = useRef<SVGSVGElement>(null);
 
   // Sci Calc
@@ -121,6 +111,8 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
   const [unitGroup, setUnitGroup] = useState<keyof typeof UNIT_FACTORS>('length');
   const [unitVal, setUnitVal] = useState(100);
   const [unitFrom, setUnitFrom] = useState('m');
+  const [tempVal, setTempVal] = useState(25);
+  const [tempUnit, setTempUnit] = useState<'C' | 'F' | 'K'>('C');
   const [baseDec, setBaseDec] = useState(255);
   const [aspectW, setAspectW] = useState(1920);
   const [aspectH, setAspectH] = useState(1080);
@@ -142,8 +134,11 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
   const [birthDate, setBirthDate] = useState('1996-05-14');
   const [dateA, setDateA] = useState('2026-01-01');
   const [dateB, setDateB] = useState('2026-12-31');
-  const [timerSec, setTimerSec] = useState(mode === 'pomodoro' ? 25 * 60 : 180);
+  const defaultTimerSec = mode === 'pomodoro' ? 25 * 60 : 180;
+  const [timerSec, setTimerSec] = useState(defaultTimerSec);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [clockTick, setClockTick] = useState(() => Date.now());
+  const timerDoneRef = useRef(false);
   const [swMs, setSwMs] = useState(0);
   const [swRunning, setSwRunning] = useState(false);
   const [laps, setLaps] = useState<string[]>([]);
@@ -159,7 +154,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
   }, [mode]);
 
   const qrPayload = useMemo(() => {
-    if (qrType === 'wifi') return `WIFI:T:WPA;S:${wifiSsid};P:${wifiPass};;`;
+    if (qrType === 'wifi') return `WIFI:T:WPA;S:${escapeWifiField(wifiSsid)};P:${escapeWifiField(wifiPass)};;`;
     if (qrType === 'vcard') return `BEGIN:VCARD\nVERSION:3.0\nFN:${vcardName}\nEMAIL:${vcardEmail}\nEND:VCARD`;
     if (qrType === 'email') return `mailto:${vcardEmail}`;
     return qrLink;
@@ -167,16 +162,25 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
 
   useEffect(() => {
     if (tab !== 'qr') return;
+    let active = true;
     void (async () => {
       try {
         const svg = await QRCode.toString(qrPayload || ' ', { type: 'svg', errorCorrectionLevel: qrEcc, margin: 2 });
-        setQrSvg(svg);
         const dataUrl = await QRCode.toDataURL(qrPayload || ' ', { width: qrSize, errorCorrectionLevel: qrEcc, margin: 2 });
+        if (!active) return;
+        setQrError('');
+        setQrSvg(svg);
         setQrPngUrl(dataUrl);
-      } catch {
-        // ignore invalid payload length
+      } catch (err) {
+        if (!active) return;
+        setQrSvg('');
+        setQrPngUrl('');
+        setQrError(err instanceof Error ? err.message : 'Payload cannot be encoded in a QR code.');
       }
     })();
+    return () => {
+      active = false;
+    };
   }, [tab, qrPayload, qrEcc, qrSize]);
 
   useEffect(() => {
@@ -188,30 +192,45 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
         background: '#ffffff',
         displayValue: true,
       });
-    } catch {
-      // ignore invalid EAN/UPC check digits while typing
+      setBcError('');
+    } catch (err) {
+      bcSvgRef.current.innerHTML = '';
+      setBcError(err instanceof Error ? err.message : `Invalid value for ${bcFmt} barcode.`);
     }
   }, [tab, bcValue, bcFmt]);
 
   useEffect(() => {
+    if (tab !== 'time') return;
+    const id = setInterval(() => setClockTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [tab]);
+
+  useEffect(() => {
     if (!timerRunning) return;
+    timerDoneRef.current = false;
     const id = setInterval(() => {
-      setTimerSec((s) => {
-        if (s <= 1) {
-          setTimerRunning(false);
-          const ctx = new AudioContext();
-          const osc = ctx.createOscillator();
-          osc.frequency.value = 880;
-          osc.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + 0.35);
-          return 0;
-        }
-        return s - 1;
-      });
+      setTimerSec((s) => Math.max(0, s - 1));
     }, 1000);
     return () => clearInterval(id);
   }, [timerRunning]);
+
+  useEffect(() => {
+    if (timerRunning && timerSec === 0 && !timerDoneRef.current) {
+      timerDoneRef.current = true;
+      setTimerRunning(false);
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        osc.frequency.value = 880;
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+        setTimeout(() => { void ctx.close().catch(() => {}); }, 500);
+      } catch {
+        // ignore audio unavailable
+      }
+    }
+  }, [timerRunning, timerSec]);
 
   useEffect(() => {
     if (!swRunning) return;
@@ -229,16 +248,46 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
     return Object.entries(factors).map(([u, f]) => ({ unit: u, val: inBase / f }));
   }, [unitGroup, unitVal, unitFrom]);
 
-  const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
-  const ratioGcd = gcd(Math.max(1, aspectW), Math.max(1, aspectH));
+  const gcdSafe = (a: number, b: number): number => {
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 1;
+    let x = Math.max(1, Math.round(Math.abs(a)));
+    let y = Math.max(1, Math.round(Math.abs(b)));
+    while (y !== 0) {
+      const t = y;
+      y = x % y;
+      x = t;
+    }
+    return Math.max(1, x);
+  };
+  const ratioValid = Number.isFinite(aspectW) && Number.isFinite(aspectH) && aspectW > 0 && aspectH > 0;
+  const intW = ratioValid ? Math.max(1, Math.round(aspectW)) : 0;
+  const intH = ratioValid ? Math.max(1, Math.round(aspectH)) : 0;
+  const ratioGcd = ratioValid ? gcdSafe(intW, intH) : 1;
+
+  const tempConversions = useMemo(() => {
+    const c = tempUnit === 'C' ? tempVal : tempUnit === 'F' ? ((tempVal - 32) * 5) / 9 : tempVal - 273.15;
+    return {
+      C: c,
+      F: (c * 9) / 5 + 32,
+      K: c + 273.15,
+    };
+  }, [tempVal, tempUnit]);
 
   const financeStats = useMemo(() => {
     const r = annualRate / 100 / 12;
     const n = Math.max(1, years * 12);
-    const emi = r === 0 ? principal / n : (principal * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+    const pow = Math.pow(1 + r, n);
+    const emi =
+      !Number.isFinite(principal) || !Number.isFinite(r) || !Number.isFinite(n)
+        ? NaN
+        : r === 0
+          ? principal / n
+          : Number.isFinite(pow)
+            ? (principal * r * pow) / (pow - 1)
+            : principal * r;
     const totalPaid = emi * n;
     const compoundTotal = principal * Math.pow(1 + annualRate / 100, years);
-    const bmi = weightKg / Math.pow(heightCm / 100, 2);
+    const bmi = heightCm > 0 ? weightKg / Math.pow(heightCm / 100, 2) : NaN;
     return { emi, totalPaid, totalInterest: totalPaid - principal, compoundTotal, bmi };
   }, [principal, annualRate, years, weightKg, heightCm]);
 
@@ -292,7 +341,9 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             )}
             {(qrType === 'vcard' || qrType === 'email') && (
               <div className="grid grid-cols-2 gap-2">
-                <input value={vcardName} onChange={(e) => setVcardName(e.target.value)} placeholder="Full Name" className="terminal-input px-2.5 py-1.5 rounded" />
+                {qrType === 'vcard' && (
+                  <input value={vcardName} onChange={(e) => setVcardName(e.target.value)} placeholder="Full Name" className="terminal-input px-2.5 py-1.5 rounded" />
+                )}
                 <input value={vcardEmail} onChange={(e) => setVcardEmail(e.target.value)} placeholder="Email" className="terminal-input px-2.5 py-1.5 rounded" />
               </div>
             )}
@@ -309,29 +360,40 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               accept="image/*"
               label="Drop an image containing a QR code to scan"
               onFiles={async (fs) => {
-                const img = await loadImageFromFile(fs[0]);
-                const c = document.createElement('canvas');
-                c.width = img.naturalWidth;
-                c.height = img.naturalHeight;
-                const ctx = c.getContext('2d')!;
-                ctx.drawImage(img, 0, 0);
-                const id = ctx.getImageData(0, 0, c.width, c.height);
-                const code = jsQR(id.data, c.width, c.height);
-                setQrScanResult(code ? `DECODED: ${code.data}` : 'No QR code detected in image.');
+                try {
+                  const img = await loadImageFromFile(fs[0]);
+                  const c = document.createElement('canvas');
+                  c.width = img.naturalWidth;
+                  c.height = img.naturalHeight;
+                  const ctx = c.getContext('2d')!;
+                  ctx.drawImage(img, 0, 0);
+                  const id = ctx.getImageData(0, 0, c.width, c.height);
+                  const code = jsQR(id.data, c.width, c.height);
+                  setQrScanResult(code ? `Decoded: ${code.data}` : 'No QR code detected in image.');
+                } catch {
+                  setQrScanResult('Could not read that image file.');
+                }
               }}
             />
             {qrScanResult && <div className="p-2 rounded bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)]">{qrScanResult}</div>}
           </div>
 
           <div className="terminal-panel rounded-lg p-4 flex flex-col items-center justify-center gap-4">
+            {qrError && (
+              <div className="w-full p-2.5 rounded border border-[var(--accent-danger)] bg-rose-500/10 text-[var(--accent-danger)]">
+                {qrError}
+              </div>
+            )}
             {qrPngUrl && <img src={qrPngUrl} alt="QR Code" className="w-56 h-56 rounded border border-[var(--border-subtle)] bg-white p-2" />}
-            <div className="flex gap-2">
-              <button type="button" onClick={() => downloadText(qrSvg, 'qr-code.svg', 'image/svg+xml')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Export SVG</button>
-              <a href={qrPngUrl} download="qr-code.png" className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded">
-                <Download className="w-3.5 h-3.5" />
-                <span>Export PNG</span>
-              </a>
-            </div>
+            {qrPngUrl && (
+              <div className="flex gap-2">
+                <button type="button" onClick={() => downloadText(qrSvg, 'qr-code.svg', 'image/svg+xml')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Export SVG</button>
+                <a href={qrPngUrl} download="qr-code.png" className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded">
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export PNG</span>
+                </a>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -349,8 +411,9 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             <input value={bcValue} onChange={(e) => setBcValue(e.target.value)} className="terminal-input flex-1 px-3 py-1.5 rounded" />
             <button
               type="button"
+              disabled={Boolean(bcError)}
               onClick={() => {
-                if (!bcSvgRef.current) return;
+                if (!bcSvgRef.current || bcError) return;
                 downloadBlob(new Blob([new XMLSerializer().serializeToString(bcSvgRef.current)], { type: 'image/svg+xml' }), 'barcode.svg');
               }}
               className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
@@ -358,6 +421,11 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               Download SVG
             </button>
           </div>
+          {bcError && (
+            <div className="p-2.5 rounded border border-[var(--accent-danger)] bg-rose-500/10 text-[var(--accent-danger)]">
+              {bcError}
+            </div>
+          )}
           <div className="bg-white p-4 rounded flex justify-center">
             <svg ref={bcSvgRef} />
           </div>
@@ -401,6 +469,22 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
                 </div>
               ))}
             </div>
+            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+              <div className="text-[var(--text-secondary)]">Temperature (°C / °F / K)</div>
+              <div className="flex gap-2">
+                <input type="number" value={tempVal} onChange={(e) => setTempVal(Number(e.target.value))} className="terminal-input flex-1 px-2 py-1 rounded" />
+                <select value={tempUnit} onChange={(e) => setTempUnit(e.target.value as 'C' | 'F' | 'K')} className="terminal-input px-2 py-1 rounded">
+                  <option value="C">°C</option>
+                  <option value="F">°F</option>
+                  <option value="K">K</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="terminal-elevated p-2 rounded text-center">{tempConversions.C.toFixed(2)} °C</div>
+                <div className="terminal-elevated p-2 rounded text-center">{tempConversions.F.toFixed(2)} °F</div>
+                <div className="terminal-elevated p-2 rounded text-center">{tempConversions.K.toFixed(2)} K</div>
+              </div>
+            </div>
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
@@ -417,7 +501,11 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               <input type="number" value={aspectW} onChange={(e) => setAspectW(Number(e.target.value))} className="terminal-input w-20 px-2 py-1 rounded" />
               <span>×</span>
               <input type="number" value={aspectH} onChange={(e) => setAspectH(Number(e.target.value))} className="terminal-input w-20 px-2 py-1 rounded" />
-              <span className="text-[var(--accent-amber)]">{Math.round(aspectW / ratioGcd)}:{Math.round(aspectH / ratioGcd)} ({((aspectW * aspectH) / 1e6).toFixed(2)} MP)</span>
+              <span className="text-[var(--accent-amber)]">
+                {ratioValid
+                  ? `${Math.round(intW / ratioGcd)}:${Math.round(intH / ratioGcd)} (${((aspectW * aspectH) / 1e6).toFixed(2)} MP)`
+                  : 'Enter positive dimensions'}
+              </span>
             </div>
           </div>
         </div>
@@ -431,10 +519,10 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             <label className="block">ANNUAL RATE (%): <input type="number" step="0.1" value={annualRate} onChange={(e) => setAnnualRate(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
             <label className="block">YEARS: <input type="number" value={years} onChange={(e) => setYears(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
             <div className="grid grid-cols-2 gap-2 pt-2">
-              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">MONTHLY EMI</div><div className="text-sm font-bold text-[var(--accent-emerald-bright)]">{financeStats.emi.toFixed(2)}</div></div>
-              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">TOTAL INTEREST</div><div className="text-sm font-bold text-[var(--accent-amber)]">{financeStats.totalInterest.toFixed(2)}</div></div>
-              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">COMPOUND FUTURE</div><div className="text-sm font-bold">{financeStats.compoundTotal.toFixed(2)}</div></div>
-              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">RULE OF 72 DOUBLING</div><div className="text-sm font-bold">{(72 / Math.max(0.1, annualRate)).toFixed(1)} yrs</div></div>
+              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">MONTHLY EMI</div><div className="text-sm font-bold text-[var(--accent-emerald-bright)]">{Number.isFinite(financeStats.emi) ? financeStats.emi.toFixed(2) : 'N/A'}</div></div>
+              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">TOTAL INTEREST</div><div className="text-sm font-bold text-[var(--accent-amber)]">{Number.isFinite(financeStats.totalInterest) ? financeStats.totalInterest.toFixed(2) : 'N/A'}</div></div>
+              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">COMPOUND FUTURE</div><div className="text-sm font-bold">{Number.isFinite(financeStats.compoundTotal) ? financeStats.compoundTotal.toFixed(2) : 'Overflow'}</div></div>
+              <div className="terminal-elevated p-2.5 rounded"><div className="text-[10px] text-[var(--text-muted)]">RULE OF 72 DOUBLING</div><div className="text-sm font-bold">{annualRate > 0 ? `${(72 / annualRate).toFixed(1)} yrs` : 'N/A'}</div></div>
             </div>
           </div>
 
@@ -447,7 +535,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               <label>OF BASE Y: <input type="number" value={pctY} onChange={(e) => setPctY(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
             </div>
             <div className="terminal-elevated p-2.5 rounded space-y-1 text-[11px]">
-              <div>BMI: <strong className="text-[var(--accent-emerald-bright)]">{financeStats.bmi.toFixed(1)}</strong> ({financeStats.bmi < 18.5 ? 'Underweight' : financeStats.bmi < 25 ? 'Normal' : financeStats.bmi < 30 ? 'Overweight' : 'Obese'})</div>
+              <div>BMI: <strong className="text-[var(--accent-emerald-bright)]">{Number.isFinite(financeStats.bmi) ? financeStats.bmi.toFixed(1) : 'N/A'}</strong> ({!Number.isFinite(financeStats.bmi) ? 'Enter valid height & weight' : financeStats.bmi < 18.5 ? 'Underweight' : financeStats.bmi < 25 ? 'Normal' : financeStats.bmi < 30 ? 'Overweight' : 'Obese'})</div>
               <div>{pctX}% of {pctY} = <strong>{((pctX / 100) * pctY).toFixed(2)}</strong> | Discounted: <strong>{(pctY * (1 - pctX / 100)).toFixed(2)}</strong> | +Tax: <strong>{(pctY * (1 + pctX / 100)).toFixed(2)}</strong></div>
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -459,13 +547,19 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             <div className="text-[11px] text-[var(--accent-amber)]">
               {(() => {
                 const n = Math.floor(Math.abs(primeTestNum));
-                let isPrime = n >= 2;
-                for (let i = 2; i * i <= n; i += 1) if (n % i === 0) { isPrime = false; break; }
+                let primeLabel = 'N/A';
+                if (!Number.isFinite(n) || n > 1e12) {
+                  primeLabel = 'Input too large (max 1e12)';
+                } else {
+                  let isPrime = n >= 2;
+                  for (let i = 2; i * i <= n; i += 1) if (n % i === 0) { isPrime = false; break; }
+                  primeLabel = isPrime ? 'YES' : 'NO';
+                }
                 const disc = quadB * quadB - 4 * quadA * quadC;
                 const roots = quadA === 0 ? 'a≠0' : disc >= 0
                   ? `${((-quadB + Math.sqrt(disc)) / (2 * quadA)).toFixed(3)}, ${((-quadB - Math.sqrt(disc)) / (2 * quadA)).toFixed(3)}`
                   : 'Complex roots';
-                return `Prime(${n}): ${isPrime ? 'YES' : 'NO'} | Quadratic Roots: ${roots}`;
+                return `Prime(${Number.isFinite(n) ? n : '?'}): ${primeLabel} | Quadratic Roots: ${roots}`;
               })()}
             </div>
           </div>
@@ -484,7 +578,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
                 <button type="button" onClick={() => setTimerRunning((r) => !r)} className="terminal-btn-primary px-3 py-1 rounded cursor-pointer">
                   {timerRunning ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 </button>
-                <button type="button" onClick={() => { setTimerRunning(false); setTimerSec(25 * 60); }} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">
+                <button type="button" onClick={() => { setTimerRunning(false); setTimerSec(defaultTimerSec); timerDoneRef.current = false; }} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -506,7 +600,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               {['UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo', 'Asia/Kolkata'].map((tz) => (
                 <div key={tz} className="terminal-elevated p-2 rounded">
                   <div className="text-[10px] text-[var(--text-muted)]">{tz}</div>
-                  <div>{new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date())}</div>
+                  <div>{new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(clockTick))}</div>
                 </div>
               ))}
             </div>

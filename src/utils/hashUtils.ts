@@ -88,7 +88,11 @@ export async function shaDigestHex(
   algo: 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512',
   bytes: Uint8Array
 ): Promise<string> {
-  const hash = await crypto.subtle.digest(algo, new Uint8Array(bytes).buffer);
+  const view =
+    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes
+      : bytes.slice();
+  const hash = await crypto.subtle.digest(algo, view as unknown as BufferSource);
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
@@ -98,15 +102,20 @@ export function detectMagicSignature(bytes: Uint8Array): string {
   const hex = Array.from(bytes.slice(0, 12))
     .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
     .join(' ');
+  const startsAscii = (s: string) =>
+    bytes.length >= s.length && Array.from(s).every((ch, i) => bytes[i] === ch.charCodeAt(0));
   if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return `PDF Document (${hex})`;
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return `PNG Image (${hex})`;
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return `JPEG Image (${hex})`;
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) return `ZIP / Office OpenXML Container (${hex})`;
-  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return `GIF Image (${hex})`;
+  if (
+    bytes[0] === 0x50 && bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
+  ) return `ZIP / Office OpenXML Container (${hex})`;
+  if (startsAscii('GIF87a') || startsAscii('GIF89a')) return `GIF Image (${hex})`;
   if (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) return `ELF Executable (${hex})`;
-  if (bytes[0] === 0x4d && bytes[1] === 0x5a) return `Windows PE/MZ Binary (${hex})`;
+  if (bytes.length >= 64 && bytes[0] === 0x4d && bytes[1] === 0x5a && bytes[60] !== 0) return `Windows PE/MZ Binary (${hex})`;
   if (bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d) return `WebAssembly Binary (${hex})`;
-  if (bytes[0] === 0x53 && bytes[1] === 0x51 && bytes[2] === 0x4c && bytes[3] === 0x69) return `SQLite Database (${hex})`;
+  if (startsAscii('SQLite format 3\0')) return `SQLite Database (${hex})`;
   return `Signature Bytes: ${hex || '(empty)'}`;
 }
 

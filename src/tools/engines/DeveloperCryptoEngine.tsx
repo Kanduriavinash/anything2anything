@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ShieldCheck, Volume2 } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
+import { bytesToBase64 } from '../../utils/download';
 import { crc32, md5Bytes, shaDigestHex } from '../../utils/hashUtils';
 import { useTextHandoff } from '../../utils/useToolHandoff';
 
@@ -18,10 +19,34 @@ const SAMPLE_JWT =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMmEtZGV2LTAxIiwibmFtZSI6ImFueXRoaW5nMmFueXRoaW5nIiwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzM1Njg5NjAwfQ.demoSignatureReplaceWithVerifySecret';
 
 function b64UrlEncodeBytes(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
+  return bytesToBase64(bytes)
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
+}
+
+function normalizeEncKind(mode: string): string {
+  switch (mode) {
+    case 'url-decode':
+      return 'url-encode';
+    case 'html-decode':
+      return 'html-encode';
+    case 'hex-decode':
+      return 'hex-encode';
+    case 'base64-decode':
+    case 'base64-encode':
+      return 'base64';
+    default:
+      return mode;
+  }
+}
+
+function codePointsToString(codes: number[]): string {
+  let out = '';
+  for (let i = 0; i < codes.length; i += 1) {
+    out += String.fromCharCode(codes[i]);
+  }
+  return out;
 }
 
 function b64UrlDecodeStr(s: string): string {
@@ -83,6 +108,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
   const [jwtToken, setJwtToken] = useState(SAMPLE_JWT);
   const [jwtSecret, setJwtSecret] = useState('my-local-secret');
   const [jwtVerifyStatus, setJwtVerifyStatus] = useState<'unchecked' | 'valid' | 'invalid'>('unchecked');
+  const [jwtError, setJwtError] = useState('');
   const [jwtPayloadEdit, setJwtPayloadEdit] = useState('{\n  "sub": "user-42",\n  "role": "developer",\n  "exp": 1893456000\n}');
 
   // Hash
@@ -90,7 +116,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
   const [hashes, setHashes] = useState({ md5: '', sha1: '', sha256: '', sha384: '', sha512: '', crc32: '', hmac256: '' });
 
   // Encoders
-  const [encKind, setEncKind] = useState<string>(mode);
+  const [encKind, setEncKind] = useState<string>(() => normalizeEncKind(mode));
   const [encDirection, setEncDirection] = useState<'encode' | 'decode'>(
     mode.endsWith('-decode') ? 'decode' : 'encode'
   );
@@ -112,42 +138,53 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
 
   useEffect(() => {
     setTab(resolveCryptoTab(mode));
-    setEncKind(mode);
+    setEncKind(normalizeEncKind(mode));
     setEncDirection(mode.endsWith('-decode') ? 'decode' : 'encode');
   }, [mode]);
 
-  // Compute hashes reactively
+  // Compute hashes reactively with cancellation guard
   useEffect(() => {
+    let cancelled = false;
     const bytes = new TextEncoder().encode(textInput);
     void (async () => {
-      const [sha1, sha256, sha384, sha512] = await Promise.all([
-        shaDigestHex('SHA-1', bytes),
-        shaDigestHex('SHA-256', bytes),
-        shaDigestHex('SHA-384', bytes),
-        shaDigestHex('SHA-512', bytes),
-      ]);
-      let hmac256 = '';
-      if (hmacKey) {
-        const key = await crypto.subtle.importKey(
-          'raw',
-          new TextEncoder().encode(hmacKey),
-          { name: 'HMAC', hash: 'SHA-256' },
-          false,
-          ['sign']
-        );
-        const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes));
-        hmac256 = Array.from(sig).map((b) => b.toString(16).padStart(2, '0')).join('');
+      try {
+        const [sha1, sha256, sha384, sha512] = await Promise.all([
+          shaDigestHex('SHA-1', bytes),
+          shaDigestHex('SHA-256', bytes),
+          shaDigestHex('SHA-384', bytes),
+          shaDigestHex('SHA-512', bytes),
+        ]);
+        let hmac256 = '';
+        if (hmacKey) {
+          const key = await crypto.subtle.importKey(
+            'raw',
+            new TextEncoder().encode(hmacKey),
+            { name: 'HMAC', hash: 'SHA-256' },
+            false,
+            ['sign']
+          );
+          const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes));
+          hmac256 = Array.from(sig).map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+        if (cancelled) return;
+        setHashes({
+          md5: md5Bytes(bytes),
+          sha1,
+          sha256,
+          sha384,
+          sha512,
+          crc32: crc32(bytes),
+          hmac256,
+        });
+      } catch {
+        if (!cancelled) {
+          setHashes({ md5: md5Bytes(bytes), sha1: '', sha256: '', sha384: '', sha512: '', crc32: crc32(bytes), hmac256: '' });
+        }
       }
-      setHashes({
-        md5: md5Bytes(bytes),
-        sha1,
-        sha256,
-        sha384,
-        sha512,
-        crc32: crc32(bytes),
-        hmac256,
-      });
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [textInput, hmacKey]);
 
   const decodedJwt = useMemo(() => {
@@ -156,7 +193,9 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
     try {
       const header = JSON.parse(b64UrlDecodeStr(parts[0]));
       const payload = JSON.parse(b64UrlDecodeStr(parts[1]));
-      const exp = typeof payload.exp === 'number' ? new Date(payload.exp * 1000) : null;
+      const expRaw = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).exp : undefined;
+      const expMs = typeof expRaw === 'number' && Number.isFinite(expRaw) ? expRaw * 1000 : NaN;
+      const exp = Number.isFinite(expMs) && Math.abs(expMs) <= 8.64e15 ? new Date(expMs) : null;
       const expired = exp ? exp.getTime() < Date.now() : false;
       return { header, payload, sig: parts[2], exp, expired, error: null };
     } catch (err) {
@@ -165,36 +204,66 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
   }, [jwtToken]);
 
   const verifyJwtHs256 = async () => {
+    setJwtError('');
     const parts = jwtToken.trim().split('.');
-    if (parts.length !== 3 || !jwtSecret) return;
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(jwtSecret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    );
-    const sig = new Uint8Array(
-      await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${parts[0]}.${parts[1]}`))
-    );
-    const expected = b64UrlEncodeBytes(sig);
-    setJwtVerifyStatus(expected === parts[2] ? 'valid' : 'invalid');
+    if (parts.length !== 3) {
+      setJwtVerifyStatus('invalid');
+      setJwtError('JWT must have 3 dot-separated parts.');
+      return;
+    }
+    if (!jwtSecret) {
+      setJwtVerifyStatus('unchecked');
+      setJwtError('Enter an HS256 secret before verifying.');
+      return;
+    }
+    try {
+      const header = JSON.parse(b64UrlDecodeStr(parts[0])) as { alg?: unknown };
+      if (header?.alg !== 'HS256') {
+        setJwtVerifyStatus('invalid');
+        setJwtError(`Expected alg "HS256", found "${String(header?.alg ?? 'none')}".`);
+        return;
+      }
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(jwtSecret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sig = new Uint8Array(
+        await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${parts[0]}.${parts[1]}`))
+      );
+      const expected = b64UrlEncodeBytes(sig);
+      setJwtVerifyStatus(expected === parts[2] ? 'valid' : 'invalid');
+    } catch (err) {
+      setJwtVerifyStatus('invalid');
+      setJwtError(err instanceof Error ? err.message : 'JWT verification failed');
+    }
   };
 
   const signJwtHs256 = async () => {
-    const h = b64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
-    const pObj = JSON.parse(jwtPayloadEdit);
-    const p = b64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(pObj)));
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(jwtSecret || 'secret'),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    );
-    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${h}.${p}`)));
-    setJwtToken(`${h}.${p}.${b64UrlEncodeBytes(sig)}`);
-    setJwtVerifyStatus('valid');
+    setJwtError('');
+    if (!jwtSecret) {
+      setJwtError('Enter a non-empty HS256 secret before signing.');
+      return;
+    }
+    try {
+      const pObj = JSON.parse(jwtPayloadEdit);
+      const h = b64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+      const p = b64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(pObj)));
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(jwtSecret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${h}.${p}`)));
+      setJwtToken(`${h}.${p}.${b64UrlEncodeBytes(sig)}`);
+      setJwtVerifyStatus('valid');
+    } catch (err) {
+      setJwtError(err instanceof Error ? err.message : 'Payload must be valid JSON.');
+    }
   };
 
   const encoderOutput = useMemo(() => {
@@ -222,7 +291,10 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
         case 'hex-encode':
         case 'hex-decode': {
           if (dec) {
-            const clean = textInput.replace(/[^0-9a-fA-F]/g, '');
+            const clean = textInput.replace(/\s+/g, '');
+            if (!clean) return '';
+            if (/[^0-9a-fA-F]/.test(clean)) return 'ERROR: Hex input contains non-hex characters';
+            if (clean.length % 2 !== 0) return 'ERROR: Hex input must have an even number of digits';
             const arr = new Uint8Array(clean.length / 2);
             for (let i = 0; i < arr.length; i += 1) arr[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
             return new TextDecoder().decode(arr);
@@ -231,31 +303,49 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
         }
         case 'binary': {
           if (dec) {
-            const arr = textInput.trim().split(/\s+/).map((b) => parseInt(b, 2));
-            return new TextDecoder().decode(new Uint8Array(arr));
+            const trimmed = textInput.trim();
+            if (!trimmed) return '';
+            const tokens = trimmed.split(/\s+/);
+            if (tokens.some((b) => !/^[01]{1,8}$/.test(b))) return 'ERROR: Binary tokens must contain only 0 and 1 (up to 8 bits each)';
+            return new TextDecoder().decode(new Uint8Array(tokens.map((b) => parseInt(b, 2))));
           }
           return Array.from(bytes).map((b) => b.toString(2).padStart(8, '0')).join(' ');
         }
         case 'ascii': {
           if (dec) {
-            return String.fromCharCode(...textInput.trim().split(/[\s,]+/).map(Number));
+            const trimmed = textInput.trim();
+            if (!trimmed) return '';
+            const tokens = trimmed.split(/[\s,]+/).filter(Boolean);
+            const nums = tokens.map(Number);
+            if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 65535)) {
+              return 'ERROR: ASCII/code-unit codes must be integers between 0 and 65535';
+            }
+            return codePointsToString(nums);
           }
           return Array.from(textInput).map((ch) => ch.charCodeAt(0)).join(' ');
         }
         case 'octal': {
           if (dec) {
-            const arr = textInput.trim().split(/\s+/).map((o) => parseInt(o, 8));
-            return new TextDecoder().decode(new Uint8Array(arr));
+            const trimmed = textInput.trim();
+            if (!trimmed) return '';
+            const tokens = trimmed.split(/\s+/);
+            if (tokens.some((o) => !/^[0-7]{1,3}$/.test(o))) return 'ERROR: Octal tokens must contain digits 0-7 (0-377)';
+            const vals = tokens.map((o) => parseInt(o, 8));
+            if (vals.some((v) => v > 255)) return 'ERROR: Octal byte values must be 0-377';
+            return new TextDecoder().decode(new Uint8Array(vals));
           }
           return Array.from(bytes).map((b) => b.toString(8).padStart(3, '0')).join(' ');
         }
         case 'base32':
           return dec ? decodeBase32(textInput) : encodeBase32(bytes);
-        case 'rot13':
+        case 'rot13': {
+          const rawShift = Number.isFinite(caesarShift) ? Math.trunc(caesarShift) : 13;
+          const signedShift = dec ? -rawShift : rawShift;
           return textInput.replace(/[a-zA-Z]/g, (c) => {
             const base = c <= 'Z' ? 65 : 97;
-            return String.fromCharCode(((c.charCodeAt(0) - base + caesarShift) % 26) + base);
+            return String.fromCharCode(((((c.charCodeAt(0) - base + signedShift) % 26) + 26) % 26) + base);
           });
+        }
         case 'morse': {
           if (dec) {
             const rev = Object.fromEntries(Object.entries(MORSE_MAP).map(([k, v]) => [v, k]));
@@ -272,11 +362,13 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
         }
         default: {
           if (dec) {
-            const pad = textInput.length % 4 === 0 ? '' : '='.repeat(4 - (textInput.length % 4));
-            const bin = atob(textInput.trim().replace(/-/g, '+').replace(/_/g, '/') + pad);
+            const clean = textInput.trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+            if (!clean) return '';
+            const pad = clean.length % 4 === 0 ? '' : '='.repeat(4 - (clean.length % 4));
+            const bin = atob(clean + pad);
             return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
           }
-          return btoa(String.fromCharCode(...bytes));
+          return bytesToBase64(bytes);
         }
       }
     } catch (err) {
@@ -302,7 +394,9 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
   const generateIds = () => {
     const out: string[] = [];
     const alpha = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz-';
-    for (let i = 0; i < Math.min(500, idCount); i += 1) {
+    const count = Math.max(1, Math.min(500, Number.isFinite(idCount) ? Math.floor(idCount) : 10));
+    const len = Math.max(1, Math.min(256, Number.isFinite(idLength) ? Math.floor(idLength) : 21));
+    for (let i = 0; i < count; i += 1) {
       if (idType === 'uuid-v4') {
         out.push(crypto.randomUUID());
       } else if (idType === 'uuid-v7') {
@@ -319,7 +413,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
         const hex = Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join('');
         out.push(`${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`);
       } else {
-        const rnd = crypto.getRandomValues(new Uint8Array(idLength));
+        const rnd = crypto.getRandomValues(new Uint8Array(len));
         out.push(Array.from(rnd).map((x) => alpha[x % alpha.length]).join(''));
       }
     }
@@ -349,6 +443,8 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
         t += dot * 4;
       }
     }
+    const ms = Math.ceil((t - ctx.currentTime + 0.15) * 1000);
+    setTimeout(() => void ctx.close().catch(() => {}), Math.max(250, ms));
   };
 
   return (
@@ -384,17 +480,20 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
             <label className="block text-[11px] text-[var(--text-secondary)]">JWT token</label>
             <textarea rows={3} value={jwtToken} onChange={(e) => { setJwtToken(e.target.value); setJwtVerifyStatus('unchecked'); }} className="terminal-input w-full p-2.5 rounded break-all" />
             <div className="flex flex-wrap items-center gap-2">
-              <input value={jwtSecret} onChange={(e) => setJwtSecret(e.target.value)} placeholder="HS256 secret" className="terminal-input flex-1 min-w-48 px-2.5 py-1.5 rounded" />
+              <input value={jwtSecret} onChange={(e) => { setJwtSecret(e.target.value); setJwtVerifyStatus('unchecked'); setJwtError(''); }} placeholder="HS256 secret" className="terminal-input flex-1 min-w-48 px-2.5 py-1.5 rounded" />
               <button type="button" onClick={() => void verifyJwtHs256()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Verify HS256</span>
               </button>
               {jwtVerifyStatus !== 'unchecked' && (
                 <span className={`px-2 py-1 rounded border ${jwtVerifyStatus === 'valid' ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]' : 'border-[var(--accent-danger)] text-[var(--accent-danger)]'}`}>
-                  {jwtVerifyStatus === 'valid' ? 'SIGNATURE VALID' : 'INVALID SIGNATURE'}
+                  {jwtVerifyStatus === 'valid' ? 'Signature valid' : 'Invalid signature'}
                 </span>
               )}
             </div>
+            {jwtError && (
+              <div className="p-2 rounded border border-[var(--accent-danger)] text-[var(--accent-danger)] text-[11px]">{jwtError}</div>
+            )}
           </div>
 
           {decodedJwt.error ? (
@@ -403,7 +502,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <CodeBlock title="Decoded header" value={JSON.stringify(decodedJwt.header, null, 2)} filename="jwt-header.json" />
               <CodeBlock
-                title={`DECODED_PAYLOAD ${decodedJwt.exp ? (decodedJwt.expired ? '(EXPIRED)' : `(VALID UNTIL ${decodedJwt.exp.toISOString()})`) : ''}`}
+                title={`Decoded payload ${decodedJwt.exp ? (decodedJwt.expired ? '(expired)' : `(valid until ${decodedJwt.exp.toISOString()})`) : ''}`}
                 value={JSON.stringify(decodedJwt.payload, null, 2)}
                 filename="jwt-payload.json"
               />
@@ -414,7 +513,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
             <div className="text-[var(--accent-amber)]">Sign new HS256 JWT</div>
             <textarea rows={4} value={jwtPayloadEdit} onChange={(e) => setJwtPayloadEdit(e.target.value)} className="terminal-input w-full p-2.5 rounded" />
             <button type="button" onClick={() => void signJwtHs256()} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">
-              GENERATE_SIGNED_JWT
+              Generate signed JWT
             </button>
           </div>
         </div>

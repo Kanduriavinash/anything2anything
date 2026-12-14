@@ -85,24 +85,38 @@ function jsonToCsv(val: unknown): string {
     item && typeof item === 'object' ? flattenForDisplay(item) : { value: item }
   );
   const cols = Array.from(new Set(objs.flatMap((o) => Object.keys(o))));
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  return [cols.map(esc).join(','), ...objs.map((o) => cols.map((c) => esc(o[c])).join(','))].join('\n');
+  const esc = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  return [
+    cols.map(esc).join(','),
+    ...objs.map((o) => cols.map((c) => esc(Object.prototype.hasOwnProperty.call(o, c) ? o[c] : '')).join(',')),
+  ].join('\n');
+}
+
+function quoteSqlIdent(ident: string): string {
+  return `"${ident.replace(/"/g, '""')}"`;
 }
 
 function jsonToSql(val: unknown, table = 'records'): string {
   const arr = Array.isArray(val) ? val : [val];
-  const objs = arr.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
+  const objs = arr.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && !Array.isArray(x)));
   if (objs.length === 0) return '-- Input must contain an object or array of objects';
   const cols = Array.from(new Set(objs.flatMap((o) => Object.keys(o))));
-  const ddl = `CREATE TABLE ${table} (\n${cols.map((c) => `  ${c} TEXT`).join(',\n')}\n);`;
+  if (cols.length === 0) return '-- Objects contain no columns';
+  const quotedCols = cols.map(quoteSqlIdent);
+  const ddl = `CREATE TABLE ${quoteSqlIdent(table)} (\n${quotedCols.map((c) => `  ${c} TEXT`).join(',\n')}\n);`;
   const inserts = objs.map((o) => {
     const vals = cols.map((c) => {
+      if (!Object.prototype.hasOwnProperty.call(o, c)) return 'NULL';
       const v = o[c];
       if (v === null || v === undefined) return 'NULL';
-      if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+      if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
+      if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
       return `'${String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/'/g, "''")}'`;
     });
-    return `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${vals.join(', ')});`;
+    return `INSERT INTO ${quoteSqlIdent(table)} (${quotedCols.join(', ')}) VALUES (${vals.join(', ')});`;
   });
   return `${ddl}\n\n${inserts.join('\n')}`;
 }
@@ -113,24 +127,59 @@ function evalJsonPath(data: unknown, expr: string): unknown {
   const parts = clean.split('.').filter(Boolean);
   let current: unknown[] = [data];
   for (const part of parts) {
-    const next: unknown[] = [];
-    const arrMatch = part.match(/^([^[]*)\[(\*|\d+)\]$/);
-    for (const item of current) {
-      if (arrMatch) {
-        const key = arrMatch[1];
-        const idx = arrMatch[2];
-        const target = key && item && typeof item === 'object' ? (item as Record<string, unknown>)[key] : item;
-        if (Array.isArray(target)) {
-          if (idx === '*') next.push(...target);
-          else if (target[Number(idx)] !== undefined) next.push(target[Number(idx)]);
+    const brackets = Array.from(part.matchAll(/\[(\*|\d+)\]/g));
+    const key = brackets.length > 0 ? part.slice(0, part.indexOf('[')) : part;
+    let next: unknown[] = current;
+    if (key) {
+      const keyed: unknown[] = [];
+      for (const item of next) {
+        if (item && typeof item === 'object' && Object.prototype.hasOwnProperty.call(item, key)) {
+          keyed.push((item as Record<string, unknown>)[key]);
         }
-      } else if (item && typeof item === 'object' && part in (item as Record<string, unknown>)) {
-        next.push((item as Record<string, unknown>)[part]);
       }
+      next = keyed;
+    }
+    for (const bm of brackets) {
+      const idx = bm[1];
+      const expanded: unknown[] = [];
+      for (const target of next) {
+        if (Array.isArray(target)) {
+          if (idx === '*') {
+            for (let k = 0; k < target.length; k += 1) expanded.push(target[k]);
+          } else {
+            const n = Number(idx);
+            if (n >= 0 && n < target.length) expanded.push(target[n]);
+          }
+        }
+      }
+      next = expanded;
     }
     current = next;
   }
   return current.length === 1 ? current[0] : current;
+}
+
+function unescapeJsonString(raw: string): string {
+  try {
+    const parsedVal: unknown = JSON.parse(raw);
+    if (typeof parsedVal === 'string') return parsedVal;
+  } catch {
+    // Fall through to escape-sequence decoding
+  }
+  return raw.replace(/\\(u[0-9a-fA-F]{4}|["\\/bfnrt])/g, (full, esc: string) => {
+    if (esc.startsWith('u')) return String.fromCharCode(parseInt(esc.slice(1), 16));
+    switch (esc) {
+      case '"': return '"';
+      case '\\': return '\\';
+      case '/': return '/';
+      case 'b': return '\b';
+      case 'f': return '\f';
+      case 'n': return '\n';
+      case 'r': return '\r';
+      case 't': return '\t';
+      default: return full;
+    }
+  });
 }
 
 function inferJsonSchema(val: unknown): unknown {
@@ -214,7 +263,14 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
       let data: unknown;
       let tokenData: ReturnType<typeof scanJsonTokens> | null = null;
       if (jsonl) {
-        data = trimmed.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+        data = trimmed
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => JSON.parse(line));
+      } else if (mode === 'validator') {
+        data = JSON.parse(trimmed);
+        tokenData = scanJsonTokens(trimmed);
       } else if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
         data = JSON.parse(trimmed);
         tokenData = scanJsonTokens(trimmed);
@@ -226,7 +282,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : 'Invalid JSON/YAML', data: null, tokenData: null };
     }
-  }, [input, jsonl, sortKeys]);
+  }, [input, jsonl, sortKeys, mode]);
 
   const spaceArg = indent === 'tab' ? '\t' : Number(indent);
   const warnings = useMemo(() => {
@@ -324,7 +380,9 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
             onClick={() => {
               if (!parsed.ok) return;
               setActionError('');
-              if (!sortKeys && !jsonl && parsed.tokenData) {
+              if (jsonl && Array.isArray(parsed.data)) {
+                setInput(parsed.data.map((row) => JSON.stringify(row)).join('\n'));
+              } else if (!sortKeys && !jsonl && parsed.tokenData) {
                 setInput(prettyPrintJsonPreserveTokens(input.trim(), spaceArg));
               } else {
                 setInput(JSON.stringify(parsed.data, null, spaceArg));
@@ -340,7 +398,11 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
             onClick={() => {
               if (!parsed.ok) return;
               setActionError('');
-              setInput(parsed.tokenData ? parsed.tokenData.minified : JSON.stringify(parsed.data));
+              if (jsonl && Array.isArray(parsed.data)) {
+                setInput(parsed.data.map((row) => JSON.stringify(row)).join('\n'));
+              } else {
+                setInput(parsed.tokenData ? parsed.tokenData.minified : JSON.stringify(parsed.data));
+              }
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
@@ -381,7 +443,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
             onClick={() => {
               setActionError('');
               if (mode === 'unescape') {
-                try { setInput(String(JSON.parse(input))); } catch { setInput(input.replace(/\\"/g, '"').replace(/\\n/g, '\n')); }
+                setInput(unescapeJsonString(input));
               } else {
                 setInput(JSON.stringify(input));
               }
@@ -518,16 +580,22 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
                 <button
                   type="button"
                   onClick={() => {
+                    const source = yamlText.trim() ? yamlText : parsed.ok ? outputByTab : '';
+                    if (!source) {
+                      setActionError('Paste valid YAML into the YAML box first.');
+                      return;
+                    }
                     try {
-                      const obj = yaml.load(yamlText || outputByTab);
+                      const obj = yaml.load(source);
+                      setActionError('');
                       setInput(JSON.stringify(obj, null, 2));
-                    } catch {
-                      // ignore
+                    } catch (err) {
+                      setActionError(`YAML error: ${err instanceof Error ? err.message : 'Invalid YAML'}`);
                     }
                   }}
                   className="terminal-btn-secondary px-2 py-1 rounded cursor-pointer"
                 >
-                  YAML → INPUT JSON
+                  YAML → Input JSON
                 </button>
               </div>
               <textarea
@@ -581,7 +649,12 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
                   <span>Export</span>
                 </button>
               </div>
-              <CodeBlock title={`Output (${tab.toUpperCase()})`} value={outputByTab} filename={`data.${tab === 'csv' ? 'csv' : 'json'}`} maxHeightClass="max-h-[440px]" />
+              <CodeBlock
+                title={`Output (${tab.toUpperCase()})`}
+                value={outputByTab}
+                filename={`data.${tab === 'csv' ? 'csv' : tab === 'yaml' ? 'yaml' : tab === 'ts' ? 'ts' : tab === 'sql' ? 'sql' : 'json'}`}
+                maxHeightClass="max-h-[440px]"
+              />
             </div>
           )}
         </div>

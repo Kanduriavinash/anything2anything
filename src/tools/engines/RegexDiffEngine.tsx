@@ -13,36 +13,61 @@ const PRESETS = [
 type DiffRow = { type: 'same' | 'add' | 'del'; text: string };
 
 function computeLineDiff(aText: string, bText: string): DiffRow[] {
-  const a = aText.split('\n');
-  const b = bText.split('\n');
+  const aAll = aText.split('\n');
+  const bAll = bText.split('\n');
+
+  let prefix = 0;
+  const minLen = Math.min(aAll.length, bAll.length);
+  while (prefix < minLen && aAll[prefix] === bAll[prefix]) prefix += 1;
+
+  let suffix = 0;
+  while (
+    suffix < aAll.length - prefix &&
+    suffix < bAll.length - prefix &&
+    aAll[aAll.length - 1 - suffix] === bAll[bAll.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+
+  const a = aAll.slice(prefix, aAll.length - suffix);
+  const b = bAll.slice(prefix, bAll.length - suffix);
   const m = a.length;
   const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
 
-  for (let i = m - 1; i >= 0; i -= 1) {
-    for (let j = n - 1; j >= 0; j -= 1) {
-      dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const rows: DiffRow[] = aAll.slice(0, prefix).map((text) => ({ type: 'same', text }));
+
+  if (m * n > 250000) {
+    for (const text of a) rows.push({ type: 'del', text });
+    for (const text of b) rows.push({ type: 'add', text });
+  } else {
+    const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+    for (let i = m - 1; i >= 0; i -= 1) {
+      for (let j = n - 1; j >= 0; j -= 1) {
+        dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
     }
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        rows.push({ type: 'same', text: a[i] });
+        i += 1;
+        j += 1;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        rows.push({ type: 'del', text: a[i] });
+        i += 1;
+      } else {
+        rows.push({ type: 'add', text: b[j] });
+        j += 1;
+      }
+    }
+    while (i < m) rows.push({ type: 'del', text: a[i++] });
+    while (j < n) rows.push({ type: 'add', text: b[j++] });
   }
 
-  const rows: DiffRow[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < m && j < n) {
-    if (a[i] === b[j]) {
-      rows.push({ type: 'same', text: a[i] });
-      i += 1;
-      j += 1;
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      rows.push({ type: 'del', text: a[i] });
-      i += 1;
-    } else {
-      rows.push({ type: 'add', text: b[j] });
-      j += 1;
-    }
+  for (let k = aAll.length - suffix; k < aAll.length; k += 1) {
+    rows.push({ type: 'same', text: aAll[k] });
   }
-  while (i < m) rows.push({ type: 'del', text: a[i++] });
-  while (j < n) rows.push({ type: 'add', text: b[j++] });
   return rows;
 }
 
@@ -54,7 +79,7 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
   const [pattern, setPattern] = useState(PRESETS[0].pattern);
   const [flags, setFlags] = useState('g');
   const [sampleText, setSampleText] = useState(
-    'Contact support@anything2anything.local or admin@example.org on 2026-12-13. Color #10b981, host 192.168.1.10.'
+    'Contact hello@example.com or admin@example.org on 2026-12-13. Color #10b981, host 192.168.1.10.'
   );
   const [replaceExpr, setReplaceExpr] = useState('[REDACTED]');
 
@@ -63,15 +88,21 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
   const [rightText, setRightText] = useState('const mode = "local";\nconst uploadBytes = 0;\nconst engine = "WebCrypto";\nconsole.log("local ready");');
 
   const regexEval = useMemo(() => {
+    if (mode === 'regex-escape') {
+      const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return { ok: true as const, matches: [] as RegExpExecArray[], replaced: escaped, error: null };
+    }
     try {
       const safeFlags = flags.includes('g') ? flags : `${flags}g`;
-      const re = new RegExp(pattern, safeFlags);
-      const matches = Array.from(sampleText.matchAll(re)).slice(0, 200);
+      const matchRe = new RegExp(pattern, safeFlags);
+      const matches: RegExpExecArray[] = [];
+      for (const m of sampleText.matchAll(matchRe)) {
+        matches.push(m);
+        if (matches.length >= 200) break;
+      }
       const replaced = mode === 'regex-split'
-        ? sampleText.split(new RegExp(pattern, flags.replace('g', ''))).join('\n')
-        : mode === 'regex-escape'
-          ? pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          : sampleText.replace(re, replaceExpr);
+        ? sampleText.split(new RegExp(pattern, flags.replace(/g/g, ''))).join('\n')
+        : sampleText.replace(new RegExp(pattern, flags), replaceExpr);
       return { ok: true as const, matches, replaced, error: null };
     } catch (err) {
       return { ok: false as const, matches: [], replaced: '', error: err instanceof Error ? err.message : 'Invalid regex' };
@@ -99,10 +130,10 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
     <div className="space-y-4">
       <div className="flex gap-2 p-2 terminal-panel rounded-lg font-mono text-xs">
         <button type="button" onClick={() => setTab('regex')} className={`px-3 py-1.5 rounded border cursor-pointer ${tab === 'regex' ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]' : 'border-[var(--border-subtle)]'}`}>
-          REGEX_LAB
+          Regex tester
         </button>
         <button type="button" onClick={() => setTab('diff')} className={`px-3 py-1.5 rounded border cursor-pointer ${tab === 'diff' ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]' : 'border-[var(--border-subtle)]'}`}>
-          DIFF_CHECKER
+          Diff checker
         </button>
       </div>
 
@@ -143,7 +174,7 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
                 </div>
               </div>
               <CodeBlock
-                title={mode === 'regex-extract' ? 'EXTRACTED_MATCHES' : mode === 'regex-split' ? 'SPLIT_TOKENS' : 'REPLACE_/_OUTPUT'}
+                title={mode === 'regex-extract' ? 'Extracted matches' : mode === 'regex-split' ? 'Split tokens' : mode === 'regex-escape' ? 'Escaped pattern' : 'Replaced output'}
                 value={
                   mode === 'regex-extract'
                     ? regexEval.matches.map((m) => m[0]).join('\n')

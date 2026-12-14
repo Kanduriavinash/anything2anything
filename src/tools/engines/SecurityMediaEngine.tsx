@@ -97,7 +97,9 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
   const [totpRemaining, setTotpRemaining] = useState(30);
 
   // Keys
-  const [keyAlgo, setKeyAlgo] = useState<'RSA-2048' | 'ECDSA-P256'>('ECDSA-P256');
+  const [keyAlgo, setKeyAlgo] = useState<'RSA-2048' | 'ECDSA-P256'>(
+    mode === 'rsa' ? 'RSA-2048' : 'ECDSA-P256'
+  );
   const [pubPem, setPubPem] = useState('');
   const [privPem, setPrivPem] = useState('');
 
@@ -120,11 +122,23 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
   const [bpm, setBpm] = useState(120);
   const [metroOn, setMetroOn] = useState(false);
   const synthOscRef = useRef<OscillatorNode | null>(null);
+  const synthCtxRef = useRef<AudioContext | null>(null);
 
   // Recorders
   const [recActive, setRecActive] = useState(false);
   const [recUrl, setRecUrl] = useState<string | null>(null);
+  const [mediaStatus, setMediaStatus] = useState('');
   const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const videoExportBusyRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      try { synthOscRef.current?.stop(); } catch { /* ignore */ }
+      void synthCtxRef.current?.close().catch(() => {});
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   // Video
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -179,7 +193,10 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
       const dv = new DataView(msg.buffer);
       dv.setBigUint64(0, BigInt(counter), false);
       const keyBytes = decodeBase32Bytes(totpSecret);
-      if (keyBytes.length === 0) return;
+      if (keyBytes.length === 0) {
+        setTotpCode('------');
+        return;
+      }
       const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes).buffer, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
       const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg));
       const offset = hmac[hmac.length - 1] & 0x0f;
@@ -232,7 +249,7 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
       ctx.lineTo(x, (1 + max) * 80);
     }
     ctx.stroke();
-  }, [audioBuffer]);
+  }, [audioBuffer, tab]);
 
   const loadDemoAudio = async () => {
     const sr = 44100;
@@ -249,8 +266,9 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
 
   const exportProcessedWav = async () => {
     if (!audioBuffer) return;
-    const startIdx = Math.floor((trimStartPct / 100) * audioBuffer.length);
-    const endIdx = Math.max(startIdx + 100, Math.floor((trimEndPct / 100) * audioBuffer.length));
+    const safeStartPct = Math.min(trimStartPct, trimEndPct - 1);
+    const startIdx = Math.max(0, Math.min(audioBuffer.length - 1, Math.floor((safeStartPct / 100) * audioBuffer.length)));
+    const endIdx = Math.max(startIdx + 1, Math.min(audioBuffer.length, Math.floor((trimEndPct / 100) * audioBuffer.length)));
     const sliceLen = endIdx - startIdx;
     const outCh = audioMono ? 1 : audioBuffer.numberOfChannels;
     const targetLen = Math.max(1, Math.floor(sliceLen / audioSpeed));
@@ -258,13 +276,27 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
     const trimmed = offline.createBuffer(outCh, sliceLen, audioBuffer.sampleRate);
 
     let peak = 0.0001;
-    for (let ch = 0; ch < outCh; ch += 1) {
-      const dst = trimmed.getChannelData(ch);
-      const src = audioBuffer.getChannelData(Math.min(ch, audioBuffer.numberOfChannels - 1));
+    if (audioMono && audioBuffer.numberOfChannels > 1) {
+      const dst = trimmed.getChannelData(0);
+      const chCount = audioBuffer.numberOfChannels;
       for (let i = 0; i < sliceLen; i += 1) {
         const sIdx = audioReverse ? endIdx - 1 - i : startIdx + i;
-        dst[i] = src[sIdx] ?? 0;
+        let sum = 0;
+        for (let c = 0; c < chCount; c += 1) {
+          sum += audioBuffer.getChannelData(c)[sIdx] ?? 0;
+        }
+        dst[i] = sum / chCount;
         peak = Math.max(peak, Math.abs(dst[i]));
+      }
+    } else {
+      for (let ch = 0; ch < outCh; ch += 1) {
+        const dst = trimmed.getChannelData(ch);
+        const src = audioBuffer.getChannelData(Math.min(ch, audioBuffer.numberOfChannels - 1));
+        for (let i = 0; i < sliceLen; i += 1) {
+          const sIdx = audioReverse ? endIdx - 1 - i : startIdx + i;
+          dst[i] = src[sIdx] ?? 0;
+          peak = Math.max(peak, Math.abs(dst[i]));
+        }
       }
     }
     const mult = (audioNorm ? 0.98 / peak : 1) * audioGain;
@@ -310,55 +342,92 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
     };
   }, [metroOn, bpm]);
 
+  const seekVideoSafely = async (v: HTMLVideoElement, timeSec: number) => {
+    const safeT = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
+    if (Math.abs(v.currentTime - safeT) < 0.01) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        v.removeEventListener('seeked', onSeek);
+        resolve();
+      }, 1500);
+      const onSeek = () => {
+        clearTimeout(timer);
+        v.removeEventListener('seeked', onSeek);
+        resolve();
+      };
+      v.addEventListener('seeked', onSeek, { once: true });
+      v.currentTime = safeT;
+    });
+  };
+
   const startRecorder = async (kind: 'mic' | 'screen' | 'cam') => {
-    const stream =
-      kind === 'screen'
-        ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-        : kind === 'cam'
-          ? await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-          : await navigator.mediaDevices.getUserMedia({ audio: true });
-    const chunks: Blob[] = [];
-    const mr = new MediaRecorder(stream);
-    mr.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
-    mr.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(chunks, { type: kind === 'mic' ? 'audio/webm' : 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      setRecUrl(url);
-      downloadBlob(blob, `a2a-${kind}-recording.webm`);
-      setRecActive(false);
-    };
-    mediaRecRef.current = mr;
-    mr.start();
-    setRecActive(true);
+    try {
+      setMediaStatus('');
+      const stream =
+        kind === 'screen'
+          ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+          : kind === 'cam'
+            ? await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+            : await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const chunks: Blob[] = [];
+      const mr = new MediaRecorder(stream);
+      mr.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        const actualMime = mr.mimeType || (kind === 'mic' ? 'audio/webm' : 'video/webm');
+        const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: actualMime });
+        const url = URL.createObjectURL(blob);
+        setRecUrl(url);
+        downloadBlob(blob, `a2a-${kind}-recording.${ext}`);
+        setRecActive(false);
+      };
+      mediaRecRef.current = mr;
+      mr.start();
+      setRecActive(true);
+    } catch (err) {
+      setMediaStatus(`Recording cancelled or unavailable: ${err instanceof Error ? err.message : 'Permission denied'}`);
+    }
   };
 
   const convertVideoToGif = async () => {
     const v = videoElRef.current;
-    if (!v || !v.videoWidth) return;
-    const w = Math.min(420, v.videoWidth);
-    const h = Math.round((v.videoHeight / v.videoWidth) * w);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d')!;
-    const gif = GIFEncoder();
-    const frames = 12;
-    const step = Math.min(v.duration, 3) / frames;
-    for (let i = 0; i < frames; i += 1) {
-      v.currentTime = i * step;
-      await new Promise((r) => {
-        v.onseeked = () => r(null);
-      });
-      ctx.drawImage(v, 0, 0, w, h);
-      const rgba = ctx.getImageData(0, 0, w, h).data;
-      const pal = quantize(rgba, 256);
-      gif.writeFrame(applyPalette(rgba, pal), w, h, { palette: pal, delay: Math.round(step * 1000) });
+    if (!v || !v.videoWidth || videoExportBusyRef.current) return;
+    if (!Number.isFinite(v.duration) || v.duration <= 0) {
+      setMediaStatus('Cannot export GIF from a video with unknown duration (seek the video or use MP4/WebM with duration metadata).');
+      return;
     }
-    gif.finish();
-    const blob = new Blob([new Uint8Array(gif.bytes()).buffer], { type: 'image/gif' });
-    setGifResultUrl(URL.createObjectURL(blob));
-    downloadBlob(blob, `${stripExt(videoFile?.name ?? 'clip')}.gif`);
+    videoExportBusyRef.current = true;
+    setMediaStatus('Encoding animated GIF (first 3 seconds, 12 frames)...');
+    try {
+      const w = Math.min(420, v.videoWidth);
+      const h = Math.round((v.videoHeight / v.videoWidth) * w);
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      const gif = GIFEncoder();
+      const frames = 12;
+      const step = Math.min(v.duration, 3) / frames;
+      for (let i = 0; i < frames; i += 1) {
+        await seekVideoSafely(v, i * step);
+        ctx.drawImage(v, 0, 0, w, h);
+        const rgba = ctx.getImageData(0, 0, w, h).data;
+        const pal = quantize(rgba, 256);
+        gif.writeFrame(applyPalette(rgba, pal), w, h, { palette: pal, delay: Math.round(step * 1000) });
+      }
+      gif.finish();
+      const blob = new Blob([new Uint8Array(gif.bytes()).buffer], { type: 'image/gif' });
+      setGifResultUrl(URL.createObjectURL(blob));
+      downloadBlob(blob, `${stripExt(videoFile?.name ?? 'clip')}.gif`);
+      setMediaStatus('GIF exported (first 3 seconds).');
+    } catch (err) {
+      setMediaStatus(`Error exporting GIF: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      videoExportBusyRef.current = false;
+    }
   };
 
 function formatCrackTime(entropyBits: number): string {
@@ -537,11 +606,17 @@ function estimatePasswordStrength(
             accept="audio/*"
             label="Drop MP3, WAV, OGG, FLAC, or M4A audio"
             onFiles={async (fs) => {
-              setAudioFile(fs[0]);
               const ctx = new AudioContext();
-              const decoded = await ctx.decodeAudioData(await fs[0].arrayBuffer());
-              setAudioBuffer(decoded);
-              await ctx.close();
+              try {
+                const decoded = await ctx.decodeAudioData(await fs[0].arrayBuffer());
+                setAudioFile(fs[0]);
+                setAudioBuffer(decoded);
+                setMediaStatus('');
+              } catch {
+                setMediaStatus('Could not decode that audio file (unsupported or corrupted format).');
+              } finally {
+                await ctx.close().catch(() => {});
+              }
             }}
           >
             <button type="button" onClick={() => void loadDemoAudio()} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" /><span>Try sample audio</span></button>
@@ -580,8 +655,10 @@ function estimatePasswordStrength(
               type="button"
               onClick={() => {
                 if (tonePlaying) {
-                  synthOscRef.current?.stop();
+                  try { synthOscRef.current?.stop(); } catch { /* ignore */ }
                   synthOscRef.current = null;
+                  void synthCtxRef.current?.close().catch(() => {});
+                  synthCtxRef.current = null;
                   setTonePlaying(false);
                 } else {
                   const ctx = new AudioContext();
@@ -589,6 +666,7 @@ function estimatePasswordStrength(
                   osc.frequency.value = toneHz;
                   osc.connect(ctx.destination);
                   osc.start();
+                  synthCtxRef.current = ctx;
                   synthOscRef.current = osc;
                   setTonePlaying(true);
                 }
@@ -618,6 +696,7 @@ function estimatePasswordStrength(
                   src.buffer = buf;
                   src.connect(ctx.destination);
                   src.start();
+                  setTimeout(() => { void ctx.close().catch(() => {}); }, 1700);
                 }}
                 className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer"
               >
@@ -648,6 +727,7 @@ function estimatePasswordStrength(
                     o2.start();
                     o1.stop(ctx.currentTime + 0.18);
                     o2.stop(ctx.currentTime + 0.18);
+                    setTimeout(() => { void ctx.close().catch(() => {}); }, 300);
                   }}
                   className="terminal-btn-secondary py-1.5 rounded cursor-pointer"
                 >
@@ -667,6 +747,7 @@ function estimatePasswordStrength(
             <button type="button" disabled={recActive} onClick={() => void startRecorder('cam')} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Video className="w-3.5 h-3.5" /><span>Record webcam</span></button>
             {recActive && <button type="button" onClick={() => mediaRecRef.current?.stop()} className="terminal-btn-amber inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Square className="w-3.5 h-3.5" /><span>Stop &amp; save</span></button>}
           </div>
+          {mediaStatus && <div className="p-2 rounded border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-[var(--accent-amber)]">{mediaStatus}</div>}
           {recUrl && <video src={recUrl} controls className="w-full max-h-72 rounded bg-black" />}
         </div>
       )}
@@ -694,12 +775,13 @@ function estimatePasswordStrength(
                 className="w-full max-h-80 rounded bg-black"
               />
               {videoMeta && <div className="text-[var(--accent-emerald)]">{videoMeta}</div>}
+              {mediaStatus && <div className="p-2 rounded border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-[var(--accent-amber)]">{mediaStatus}</div>}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     const v = videoElRef.current;
-                    if (!v) return;
+                    if (!v || !v.videoWidth) return;
                     const c = document.createElement('canvas');
                     c.width = v.videoWidth;
                     c.height = v.videoHeight;
@@ -708,33 +790,41 @@ function estimatePasswordStrength(
                   }}
                   className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer"
                 >
-                  CAPTURE_CURRENT_FRAME_PNG
+                  Capture current frame (PNG)
                 </button>
                 <button type="button" onClick={() => void convertVideoToGif()} className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer">
-                  EXPORT_CLIP_AS_GIF
+                  Export clip as GIF
                 </button>
                 <button
                   type="button"
                   onClick={async () => {
                     const v = videoElRef.current;
-                    if (!v || !v.videoWidth) return;
-                    const thumbs = 6;
-                    const cellW = 240;
-                    const cellH = Math.round((v.videoHeight / v.videoWidth) * cellW);
-                    const c = document.createElement('canvas');
-                    c.width = cellW * 3;
-                    c.height = cellH * 2;
-                    const ctx = c.getContext('2d')!;
-                    for (let i = 0; i < thumbs; i += 1) {
-                      v.currentTime = ((i + 0.5) / thumbs) * (v.duration || 1);
-                      await new Promise((r) => { v.onseeked = () => r(null); });
-                      ctx.drawImage(v, (i % 3) * cellW, Math.floor(i / 3) * cellH, cellW, cellH);
+                    if (!v || !v.videoWidth || videoExportBusyRef.current) return;
+                    if (!Number.isFinite(v.duration) || v.duration <= 0) {
+                      setMediaStatus('Storyboard requires a video with a finite duration.');
+                      return;
                     }
-                    c.toBlob((b) => b && downloadBlob(b, 'video-storyboard.png'), 'image/png');
+                    videoExportBusyRef.current = true;
+                    try {
+                      const thumbs = 6;
+                      const cellW = 240;
+                      const cellH = Math.round((v.videoHeight / v.videoWidth) * cellW);
+                      const c = document.createElement('canvas');
+                      c.width = cellW * 3;
+                      c.height = cellH * 2;
+                      const ctx = c.getContext('2d')!;
+                      for (let i = 0; i < thumbs; i += 1) {
+                        await seekVideoSafely(v, ((i + 0.5) / thumbs) * v.duration);
+                        ctx.drawImage(v, (i % 3) * cellW, Math.floor(i / 3) * cellH, cellW, cellH);
+                      }
+                      c.toBlob((b) => b && downloadBlob(b, 'video-storyboard.png'), 'image/png');
+                    } finally {
+                      videoExportBusyRef.current = false;
+                    }
                   }}
                   className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer"
                 >
-                  EXPORT_STORYBOARD_PNG
+                  Export storyboard (PNG)
                 </button>
               </div>
               {gifResultUrl && <img src={gifResultUrl} alt="Exported GIF" className="max-h-60 rounded border border-[var(--border-subtle)]" />}
