@@ -31,6 +31,7 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
             <li>localStorage stores only theme, density, Favorites, Recent tool history, Invoice drafts, and local support notes.</li>
             <li>IndexedDB temporarily stages dropped Universal Drop Zone files and wipes them once opened in a tool.</li>
             <li>Only the explicit HTTP Client tool performs network requests when you click Send Request.</li>
+            <li>Anonymous page-view counts (no cookies, no file contents, no personal identity) are measured via Vercel Web Analytics so we can see which tools are used most.</li>
           </ul>
         </div>
       </div>

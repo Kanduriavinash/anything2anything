@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { AppShell } from './components/layout/AppShell';
 import { AppProvider } from './context/AppContext';
 import { CATEGORIES } from './data/categories';
@@ -39,6 +40,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>
+        <Analytics />
       </AppProvider>
     </BrowserRouter>
   );
