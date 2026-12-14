@@ -405,13 +405,13 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
             <label className="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={avoidAmbiguous} onChange={(e) => setAvoidAmbiguous(e.target.checked)} /><span>No Il1O0</span></label>
             <button type="button" onClick={generateSecrets} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /><span>REGENERATE</span></button>
           </div>
-          <CodeBlock title="CRYPTO_RANDOM_SECRETS (crypto.getRandomValues)" value={pwBatch.join('\n')} filename="secrets.txt" />
+          <CodeBlock title="Generated passwords" value={pwBatch.join('\n')} filename="secrets.txt" />
         </div>
       )}
 
       {tab === 'totp' && (
         <div className="terminal-panel rounded-lg p-5 space-y-4">
-          <label className="block">BASE32_SECRET_KEY: <input value={totpSecret} onChange={(e) => setTotpSecret(e.target.value)} className="terminal-input w-full px-3 py-2 rounded mt-1" /></label>
+          <label className="block">Base32 secret: <input value={totpSecret} onChange={(e) => setTotpSecret(e.target.value)} className="terminal-input w-full px-3 py-2 rounded mt-1" /></label>
           <div className="terminal-elevated p-6 rounded flex items-center justify-between">
             <span className="text-3xl font-bold tracking-widest text-[var(--accent-emerald-bright)]">{totpCode}</span>
             <span className="text-sm text-[var(--accent-amber)]">REFRESH IN {totpRemaining}s</span>
@@ -426,11 +426,11 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
               <option value="ECDSA-P256">ECDSA P-256</option>
               <option value="RSA-2048">RSA 2048-bit</option>
             </select>
-            <button type="button" onClick={() => void generateAsymmetricKeys()} className="terminal-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 rounded cursor-pointer"><KeyRound className="w-3.5 h-3.5" /><span>GENERATE_KEYPAIR</span></button>
-            {pubPem && <button type="button" onClick={() => downloadText(pubPem, 'id_a2a.pub')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">SAVE_PUBLIC</button>}
-            {privPem && <button type="button" onClick={() => downloadText(privPem, 'id_a2a.pem')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">SAVE_PRIVATE</button>}
+            <button type="button" onClick={() => void generateAsymmetricKeys()} className="terminal-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 rounded cursor-pointer"><KeyRound className="w-3.5 h-3.5" /><span>Generate keypair</span></button>
+            {pubPem && <button type="button" onClick={() => downloadText(pubPem, 'id_a2a.pub')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Save public key</button>}
+            {privPem && <button type="button" onClick={() => downloadText(privPem, 'id_a2a.pem')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Save private key</button>}
           </div>
-          {pubPem && <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><CodeBlock title="PUBLIC_KEY_SPKI" value={pubPem} filename="public.pem" /><CodeBlock title="PRIVATE_KEY_PKCS8" value={privPem} filename="private.pem" /></div>}
+          {pubPem && <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><CodeBlock title="Public key (SPKI)" value={pubPem} filename="public.pem" /><CodeBlock title="Private key (PKCS8)" value={privPem} filename="private.pem" /></div>}
         </div>
       )}
 
@@ -447,14 +447,14 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
               await ctx.close();
             }}
           >
-            <button type="button" onClick={() => void loadDemoAudio()} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" /><span>GENERATE_DEMO_AUDIO</span></button>
+            <button type="button" onClick={() => void loadDemoAudio()} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" /><span>Try sample audio</span></button>
           </DropFileArea>
 
           {audioBuffer && (
             <div className="terminal-panel rounded-lg p-4 space-y-4">
               <div className="flex flex-wrap justify-between text-[var(--text-secondary)]">
                 <span>DURATION: {audioBuffer.duration.toFixed(2)}s · {audioBuffer.sampleRate} Hz · {audioBuffer.numberOfChannels}ch</span>
-                <button type="button" onClick={() => void exportProcessedWav()} className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer">EXPORT_PROCESSED_.WAV</button>
+                <button type="button" onClick={() => void exportProcessedWav()} className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer">Download WAV</button>
               </div>
               <canvas ref={waveCanvasRef} className="w-full rounded border border-[var(--border-subtle)]" />
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -477,7 +477,7 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
       {tab === 'synth' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">PRECISION_TONE_GENERATOR ({toneHz} Hz)</div>
+            <div className="text-[var(--accent-emerald)]">Tone generator ({toneHz} Hz)</div>
             <input type="range" min={40} max={2000} value={toneHz} onChange={(e) => { setToneHz(Number(e.target.value)); if (synthOscRef.current) synthOscRef.current.frequency.value = Number(e.target.value); }} className="w-full" />
             <button
               type="button"
@@ -565,10 +565,10 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
       {tab === 'recorders' && (
         <div className="terminal-panel rounded-lg p-4 space-y-4">
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={recActive} onClick={() => void startRecorder('screen')} className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Monitor className="w-3.5 h-3.5" /><span>SCREEN_REC</span></button>
-            <button type="button" disabled={recActive} onClick={() => void startRecorder('mic')} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Mic className="w-3.5 h-3.5" /><span>VOICE_REC</span></button>
-            <button type="button" disabled={recActive} onClick={() => void startRecorder('cam')} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Video className="w-3.5 h-3.5" /><span>WEBCAM_REC</span></button>
-            {recActive && <button type="button" onClick={() => mediaRecRef.current?.stop()} className="terminal-btn-amber inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Square className="w-3.5 h-3.5" /><span>STOP_&_SAVE</span></button>}
+            <button type="button" disabled={recActive} onClick={() => void startRecorder('screen')} className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Monitor className="w-3.5 h-3.5" /><span>Record screen</span></button>
+            <button type="button" disabled={recActive} onClick={() => void startRecorder('mic')} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Mic className="w-3.5 h-3.5" /><span>Record mic</span></button>
+            <button type="button" disabled={recActive} onClick={() => void startRecorder('cam')} className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Video className="w-3.5 h-3.5" /><span>Record webcam</span></button>
+            {recActive && <button type="button" onClick={() => mediaRecRef.current?.stop()} className="terminal-btn-amber inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"><Square className="w-3.5 h-3.5" /><span>Stop &amp; save</span></button>}
           </div>
           {recUrl && <video src={recUrl} controls className="w-full max-h-72 rounded bg-black" />}
         </div>

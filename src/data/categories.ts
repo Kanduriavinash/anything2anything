@@ -6,7 +6,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'IMG',
     name: 'Images',
     shortDesc: 'Compress, resize, convert, edit, remove backgrounds, crop, mockups, GIFs, icons & EXIF.',
-    accentHex: '#10b981',
+    accentHex: '#059669',
     subcategories: [
       'Compress & Optimize',
       'Resize & Crop',
@@ -22,7 +22,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'PDF',
     name: 'PDF',
     shortDesc: 'Merge, split, compress, annotate, watermark, Bates, redact, inspect & convert locally.',
-    accentHex: '#f59e0b',
+    accentHex: '#d97706',
     subcategories: [
       'Organize & Merge',
       'Annotate, Sign & Watermark',
@@ -37,7 +37,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'DAT',
     name: 'Data',
     shortDesc: 'JSON Studio, CSV Studio, YAML, SQL converters, schema validators, charts & mock datasets.',
-    accentHex: '#06b6d4',
+    accentHex: '#0891b2',
     subcategories: [
       'JSON Workbench',
       'CSV & Delimiters',
@@ -50,7 +50,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'DEV',
     name: 'Developer',
     shortDesc: 'JWT, Regex, Diff, HTTP client, cURL, formatters, playgrounds, subnets, Git & encoders.',
-    accentHex: '#34d399',
+    accentHex: '#2563eb',
     subcategories: [
       'API, URL & Network',
       'Regex, Diff & Formatters',
@@ -64,7 +64,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'TXT',
     name: 'Text',
     shortDesc: 'Markdown editor, word counters, case converters, extractors, redactors & Unicode styles.',
-    accentHex: '#38bdf8',
+    accentHex: '#0284c7',
     subcategories: [
       'Markdown & HTML',
       'Counters & Analysis',
@@ -78,7 +78,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'DSN',
     name: 'Design',
     shortDesc: 'Color palettes, WCAG contrast, gradients, CSS shadows, glassmorphism, SVG & type scales.',
-    accentHex: '#a78bfa',
+    accentHex: '#7c3aed',
     subcategories: [
       'Color & Accessibility',
       'CSS Effects & Layout',
@@ -91,7 +91,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'FIL',
     name: 'Files & CAD',
     shortDesc: 'ZIP create/extract, magic-byte file inspector, hex viewer, file encryption & DXF CAD viewer.',
-    accentHex: '#2dd4bf',
+    accentHex: '#0d9488',
     subcategories: [
       'Archives & Batch Ops',
       'Inspectors & Hashing',
@@ -104,7 +104,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'UTL',
     name: 'Utilities',
     shortDesc: 'QR & barcode studio, scientific calculator, unit/finance/date converters, timers & dice.',
-    accentHex: '#fbbf24',
+    accentHex: '#ca8a04',
     subcategories: [
       'QR & Barcodes',
       'Unit & Number Converters',
@@ -118,7 +118,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'BIZ',
     name: 'Business',
     shortDesc: 'Invoices, receipts, quotes, purchase orders, profit margins, ROI, ROAS & tax calculators.',
-    accentHex: '#22c55e',
+    accentHex: '#15803d',
     subcategories: [
       'Documents & PDFs',
       'Pricing & Margin',
@@ -131,7 +131,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'SOC',
     name: 'Social',
     shortDesc: 'OG cards, YouTube thumbnails, IG/X/LinkedIn resizers, thread splitters & caption tools.',
-    accentHex: '#ec4899',
+    accentHex: '#db2777',
     subcategories: [
       'Image & Banner Makers',
       'Copy, Threads & Counters',
@@ -143,7 +143,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'SEC',
     name: 'Security',
     shortDesc: 'Crypto passwords, passphrases, TOTP 2FA, SSH/RSA keypairs, AES encryption & redaction.',
-    accentHex: '#f43f5e',
+    accentHex: '#e11d48',
     subcategories: [
       'Passwords, Keys & 2FA',
       'Encryption & Hashing',
@@ -155,7 +155,7 @@ export const CATEGORIES: CategoryMeta[] = [
     code: 'MED',
     name: 'Media',
     shortDesc: 'Screen/mic/webcam recorders, audio DSP & WAV export, waveform, spectrogram & video to GIF.',
-    accentHex: '#fb923c',
+    accentHex: '#ea580c',
     subcategories: [
       'Audio DSP & Waveform',
       'Synthesizers & Generators',

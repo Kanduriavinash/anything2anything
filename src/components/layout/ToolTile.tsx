@@ -11,27 +11,27 @@ export function ToolTile({ tool, compact }: { tool: ToolDefinition; compact?: bo
   const isCompact = compact ?? density === 'compact';
 
   return (
-    <div className="group relative terminal-panel rounded-md border border-[var(--border-subtle)] hover:border-[var(--accent-emerald)] transition-all flex flex-col justify-between overflow-hidden">
+    <div className="group relative terminal-panel rounded-lg border border-[var(--border-subtle)] hover:border-[var(--accent-emerald)] transition-all flex flex-col justify-between overflow-hidden">
       <Link
         to={`/tools/${tool.slug}`}
-        className={`block flex-1 ${isCompact ? 'p-3' : 'p-4'}`}
+        className={`block flex-1 ${isCompact ? 'p-3.5' : 'p-4'}`}
       >
         <div className="flex items-center justify-between gap-2 mb-2">
           <span
-            className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border tracking-wider"
+            className="text-[10px] font-semibold px-1.5 py-0.5 rounded border"
             style={{
-              borderColor: `${cat.accentHex}55`,
+              borderColor: `${cat.accentHex}33`,
               color: cat.accentHex,
-              backgroundColor: `${cat.accentHex}14`,
+              backgroundColor: `${cat.accentHex}12`,
             }}
           >
-            [{cat.code}]
+            {cat.code}
           </span>
-          <span className="font-mono text-[10px] text-[var(--text-muted)] truncate pr-6">
+          <span className="text-[11px] text-[var(--text-muted)] truncate pr-6">
             {tool.subcategory}
           </span>
         </div>
-        <h3 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-emerald-bright)] transition-colors flex items-center gap-1.5">
+        <h3 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-emerald)] transition-colors flex items-center gap-1.5">
           <span className="truncate">{tool.title}</span>
           <ArrowUpRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-[var(--accent-emerald)]" />
         </h3>

@@ -494,7 +494,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>TRY_SAMPLE_PHOTO</span>
+            <span>Try sample photo</span>
           </button>
         </DropFileArea>
       ) : (
@@ -701,7 +701,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
 
                 <div>
                   <div className="flex justify-between text-[11px] text-[var(--text-secondary)]">
-                    <span>EFFECT_LEVEL / BLOCK</span>
+                    <span>Strength / block size</span>
                     <span>{effectStrength}</span>
                   </div>
                   <input
@@ -732,7 +732,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
             {tab === 'overlay' && (
               <div className="space-y-3 font-mono text-xs">
                 <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">TOP_CAPTION</label>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Top text</label>
                   <input
                     type="text"
                     value={topText}
@@ -742,7 +742,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">BOTTOM_CAPTION</label>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Bottom text</label>
                   <input
                     type="text"
                     value={bottomText}
@@ -752,7 +752,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">TILED_WATERMARK</label>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Tiled watermark</label>
                   <input
                     type="text"
                     value={watermarkText}
@@ -763,7 +763,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] text-[var(--text-muted)]">TEXT_COLOR</label>
+                    <label className="block text-[10px] text-[var(--text-muted)]">Text color</label>
                     <input type="color" value={overlayColor} onChange={(e) => setOverlayColor(e.target.value)} className="w-full h-8 cursor-pointer" />
                   </div>
                   <div>
@@ -772,7 +772,7 @@ export function PhotoEditorEngine({ mode }: { mode: string }) {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[var(--text-muted)]">FONT_SCALE ({fontSizePct}%)</label>
+                  <label className="block text-[10px] text-[var(--text-muted)]">Text size ({fontSizePct}%)</label>
                   <input type="range" min={2} max={14} value={fontSizePct} onChange={(e) => setFontSizePct(Number(e.target.value))} className="w-full accent-[var(--accent-emerald)]" />
                 </div>
                 <div className="pt-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">

@@ -704,7 +704,7 @@ export function ImageTextEditEngine() {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>LOAD_SAMPLE_TEXT_IMAGE</span>
+            <span>Try sample image</span>
           </button>
         </DropFileArea>
       ) : (
@@ -719,7 +719,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
               >
                 <ScanText className="w-3.5 h-3.5 text-[var(--accent-emerald)]" />
-                <span>{ocrBusy ? 'SCANNING_TEXT...' : 'RESCAN_OCR'}</span>
+                <span>{ocrBusy ? 'Scanning text...' : 'Rescan text'}</span>
               </button>
               <button
                 type="button"
@@ -727,7 +727,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer"
               >
                 {showGuides ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                <span>{showGuides ? 'BOXES_ON' : 'CLEAN_PREVIEW'}</span>
+                <span>{showGuides ? 'Boxes on' : 'Clean preview'}</span>
               </button>
               <button
                 type="button"
@@ -763,7 +763,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>ADD_TEXT</span>
+                <span>Add text</span>
               </button>
             </div>
 
@@ -773,7 +773,7 @@ export function ImageTextEditEngine() {
                 onClick={() => setImgEl(null)}
                 className="terminal-btn-secondary px-2.5 py-1.5 rounded text-[11px] cursor-pointer"
               >
-                SWAP_IMAGE
+                Change image
               </button>
               <select
                 value={exportFmt}
@@ -790,7 +790,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>EXPORT_IMAGE</span>
+                <span>Download image</span>
               </button>
             </div>
           </div>
@@ -804,7 +804,7 @@ export function ImageTextEditEngine() {
                 className="terminal-btn-primary inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] cursor-pointer"
               >
                 <Pencil className="w-3 h-3" />
-                <span>EDIT_TEXT</span>
+                <span>Edit text</span>
               </button>
 
               <select

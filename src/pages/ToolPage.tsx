@@ -19,13 +19,13 @@ export function ToolPage() {
 
   if (!tool) {
     return (
-      <div className="terminal-panel rounded-lg p-8 text-center font-mono space-y-3">
-        <div className="text-lg text-[var(--accent-amber)]">404 // TOOL_NOT_FOUND</div>
-        <p className="text-xs text-[var(--text-secondary)]">
-          No workbench registered at <code>/tools/{slug}</code>.
+      <div className="terminal-panel rounded-xl p-8 text-center space-y-3">
+        <div className="text-lg font-semibold text-[var(--text-primary)]">Tool not found</div>
+        <p className="text-sm text-[var(--text-secondary)]">
+          There is no tool at <code className="font-mono text-xs">/tools/{slug}</code>.
         </p>
-        <Link to="/tools" className="terminal-btn-primary inline-block px-4 py-2 rounded text-xs">
-          BROWSE_ALL_TOOLS
+        <Link to="/tools" className="terminal-btn-primary inline-block px-4 py-2 rounded-lg text-xs">
+          Browse all tools
         </Link>
       </div>
     );

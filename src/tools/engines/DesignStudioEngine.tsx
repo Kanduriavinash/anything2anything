@@ -218,7 +218,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span>WCAG_CONTRAST_CHECKER</span>
+              <span>WCAG contrast checker</span>
               <input type="color" value={bgContrastHex} onChange={(e) => setBgContrastHex(e.target.value)} className="w-9 h-7 cursor-pointer" />
             </div>
             <div className="p-6 rounded border border-[var(--border-subtle)] text-center" style={{ backgroundColor: bgContrastHex, color: activeHex }}>
@@ -254,7 +254,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
             )}
             {cssKind === 'shadow' && (
               <div className="space-y-2">
-                <label className="block">Y_OFFSET ({shadowY}px): <input type="range" min={-40} max={60} value={shadowY} onChange={(e) => setShadowY(Number(e.target.value))} className="w-full" /></label>
+                <label className="block">Y offset ({shadowY}px): <input type="range" min={-40} max={60} value={shadowY} onChange={(e) => setShadowY(Number(e.target.value))} className="w-full" /></label>
                 <label className="block">BLUR ({shadowBlur}px): <input type="range" min={0} max={80} value={shadowBlur} onChange={(e) => setShadowBlur(Number(e.target.value))} className="w-full" /></label>
               </div>
             )}
@@ -266,7 +266,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
                 <label>BL ({radBL}%): <input type="range" min={0} max={100} value={radBL} onChange={(e) => setRadBL(Number(e.target.value))} className="w-full" /></label>
               </div>
             )}
-            <CodeBlock title="GENERATED_CSS" value={cssResult} filename="style.css" />
+            <CodeBlock title="Generated CSS" value={cssResult} filename="style.css" />
           </div>
 
           <div className="terminal-panel rounded-lg p-6 flex items-center justify-center min-h-72 bg-[radial-gradient(circle_at_top,#10b98133,transparent_60%)]">
@@ -297,16 +297,16 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
       {tab === 'typo' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">FLUID_CLAMP &amp; PX↔REM</div>
+            <div className="text-[var(--accent-emerald)]">Fluid clamp() &amp; px ↔ rem</div>
             <div className="grid grid-cols-2 gap-2">
-              <label>MIN_PX: <input type="number" value={minFont} onChange={(e) => setMinFont(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
-              <label>MAX_PX: <input type="number" value={maxFont} onChange={(e) => setMaxFont(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
-              <label>MIN_VW: <input type="number" value={minVw} onChange={(e) => setMinVw(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
-              <label>MAX_VW: <input type="number" value={maxVw} onChange={(e) => setMaxVw(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Min px: <input type="number" value={minFont} onChange={(e) => setMinFont(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Max px: <input type="number" value={maxFont} onChange={(e) => setMaxFont(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Min viewport: <input type="number" value={minVw} onChange={(e) => setMinVw(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Max viewport: <input type="number" value={maxVw} onChange={(e) => setMaxVw(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
             </div>
-            <CodeBlock title="CLAMP_CSS" value={clampCss} filename="clamp.css" />
+            <CodeBlock title="Clamp CSS" value={clampCss} filename="clamp.css" />
             <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
-              <div>LOCAL_FONT_INSPECTOR (.TTF / .OTF / .WOFF)</div>
+              <div>Local font inspector (.ttf, .otf, .woff)</div>
               <input
                 type="file"
                 accept=".ttf,.otf,.woff,.woff2"
@@ -329,7 +329,7 @@ export function DesignStudioEngine({ mode }: { mode: string }) {
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
             <div className="flex items-center gap-3">
-              <label>BASE_PX: <input type="number" value={basePx} onChange={(e) => setBasePx(Number(e.target.value))} className="terminal-input w-16 px-2 py-1 rounded" /></label>
+              <label>Base px: <input type="number" value={basePx} onChange={(e) => setBasePx(Number(e.target.value))} className="terminal-input w-16 px-2 py-1 rounded" /></label>
               <select value={scaleRatio} onChange={(e) => setScaleRatio(Number(e.target.value))} className="terminal-input px-2 py-1 rounded">
                 <option value={1.2}>Minor Third (1.2)</option>
                 <option value={1.25}>Major Third (1.25)</option>

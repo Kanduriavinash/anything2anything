@@ -106,8 +106,8 @@ export function ToolRouter({ tool }: { tool: ToolDefinition }) {
   return (
     <Suspense
       fallback={
-        <div className="terminal-panel rounded-lg p-8 text-center font-mono text-xs text-[var(--accent-emerald)]">
-          INITIALIZING_ENGINE: {tool.engine.toUpperCase()}...
+        <div className="terminal-panel rounded-xl p-8 text-center text-sm text-[var(--text-secondary)]">
+          Loading {tool.title}...
         </div>
       }
     >

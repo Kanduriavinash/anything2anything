@@ -122,7 +122,7 @@ export const CATALOG_PART_1: CatalogEntryInternal[] = buildEntries([
   ['placeholder-image', 'Placeholder Image', 'images', 'Metadata & Utilities', 'image-suite', 'placeholder', 'Generate custom W×H PNG or SVG placeholder images with labels.', ['placeholder', 'dummy'], ['developer', 'design']],
   ['image-to-base64', 'Image To Base64', 'images', 'Metadata & Utilities', 'image-suite', 'base64', 'Encode images into Base64 strings, Data URIs, and CSS background snippets.', ['base64', 'data-uri'], ['developer']],
   ['svg-to-png', 'SVG To PNG', 'images', 'Format Conversion', 'image-suite', 'svg-png', 'Rasterize SVG vector graphics to crisp 1×–4× PNG exports.', ['svg', 'png', 'rasterize'], ['design']],
-  ['background-generator', 'Background Generator', 'images', 'Mockups, Frames & Icons', 'image-suite', 'background', 'Generate procedural cyber grids, gradients, and dot textures.', ['background', 'wallpaper'], ['design']],
+  ['background-generator', 'Background Generator', 'images', 'Mockups, Frames & Icons', 'image-suite', 'background', 'Generate clean grid, gradient, mesh, and dot background images.', ['background', 'wallpaper'], ['design']],
   ['mesh-gradient-generator', 'Mesh Gradient Generator', 'images', 'Mockups, Frames & Icons', 'image-suite', 'mesh-gradient', 'Create multi-point fluid mesh gradients and export PNG or CSS.', ['mesh', 'gradient'], ['design']],
   ['pattern-generator', 'Pattern Generator', 'images', 'Mockups, Frames & Icons', 'image-suite', 'pattern', 'Design repeatable geometric SVG/PNG tile patterns.', ['pattern', 'tile'], ['design']],
   ['noise-texture-generator', 'Noise Texture Generator', 'images', 'Mockups, Frames & Icons', 'image-suite', 'noise', 'Create subtle monochrome or color film-noise PNG textures.', ['noise', 'texture'], ['design']],
@@ -313,7 +313,7 @@ export const CATALOG_PART_1: CatalogEntryInternal[] = buildEntries([
   ['ip-range-to-cidr', 'IP Range To CIDR', 'developer', 'API, URL & Network', 'dev-net-code', 'ip-range-cidr', 'Convert start–end IPv4 ranges into minimal CIDR blocks.', ['ip', 'cidr']],
   ['ipv6-calculator', 'IPv6 Calculator', 'developer', 'API, URL & Network', 'dev-net-code', 'ipv6', 'Expand, compress, and compute prefix range for IPv6 addresses.', ['ipv6', 'subnet']],
   ['ip-converter', 'IP Converter', 'developer', 'API, URL & Network', 'dev-net-code', 'ip-conv', 'Convert IPv4 addresses across dotted decimal, integer, hex, and binary.', ['ip', 'binary']],
-  ['code-to-image', 'Code To Image', 'developer', 'Playgrounds & Code Export', 'dev-net-code', 'code-image', 'Render syntax-styled code inside a Cyber Terminal frame and export crisp PNG.', ['code', 'image', 'screenshot'], ['design', 'social']],
+  ['code-to-image', 'Code To Image', 'developer', 'Playgrounds & Code Export', 'dev-net-code', 'code-image', 'Render styled code snippets inside a clean window frame and export as PNG.', ['code', 'image', 'screenshot'], ['design', 'social']],
 
   // ==================== TEXT (unique entries) ====================
   ['markdown-editor', 'Markdown Editor', 'text', 'Markdown & HTML', 'text-markdown', 'md-editor', 'Split-pane GFM Markdown editor with live sanitized HTML preview, TOC & metrics.', ['markdown', 'preview'], undefined, true],

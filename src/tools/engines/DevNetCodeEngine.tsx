@@ -347,7 +347,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
               <input value={httpUrl} onChange={(e) => setHttpUrl(e.target.value)} className="terminal-input flex-1 min-w-60 px-3 py-2 rounded" />
               <button type="button" onClick={() => void sendLiveHttp()} className="terminal-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded cursor-pointer">
                 <Send className="w-3.5 h-3.5" />
-                <span>SEND_REQUEST</span>
+                <span>Send request</span>
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -370,8 +370,8 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
               </button>
             </div>
           </div>
-          {httpResp && <CodeBlock title="HTTP_RESPONSE" value={httpResp} filename="response.txt" />}
-          <CodeBlock title="GENERATED_CURL_FETCH_HTTPIE" value={generatedSnippets} filename="request-snippets.txt" />
+          {httpResp && <CodeBlock title="HTTP response" value={httpResp} filename="response.txt" />}
+          <CodeBlock title="cURL, fetch & HTTPie snippets" value={generatedSnippets} filename="request-snippets.txt" />
         </div>
       )}
 
@@ -385,7 +385,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
           </div>
           {parsedUrlInfo && (
             <CodeBlock
-              title="PARSED_&_CLEANED_URLS"
+              title="Parsed URLs"
               value={JSON.stringify(parsedUrlInfo, null, 2)}
               filename="url-parsed.json"
             />
@@ -397,14 +397,14 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
         <div className="terminal-panel rounded-lg p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label>IPv4 CIDR: <input value={cidrInput} onChange={(e) => setCidrInput(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
-            <label>SPLIT_TO_PREFIX (/N): <input type="number" min={1} max={32} value={splitPrefix} onChange={(e) => setSplitPrefix(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
+            <label>Split prefix (/N): <input type="number" min={1} max={32} value={splitPrefix} onChange={(e) => setSplitPrefix(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
             <label>IPv6 Address: <input value={ipv6Input} onChange={(e) => setIpv6Input(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label>RANGE START IP: <input value={rangeStartIp} onChange={(e) => setRangeStartIp(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
             <label>RANGE END IP: <input value={rangeEndIp} onChange={(e) => setRangeEndIp(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
           </div>
-          <CodeBlock title="SUBNET_&_IP_CALCULATIONS" value={JSON.stringify(subnetInfo, null, 2)} filename="subnet.json" />
+          <CodeBlock title="Subnet calculation" value={JSON.stringify(subnetInfo, null, 2)} filename="subnet.json" />
         </div>
       )}
 
@@ -420,7 +420,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
             </select>
           </div>
           <textarea rows={6} value={fmtInput} onChange={(e) => setFmtInput(e.target.value)} className="terminal-input w-full p-3 rounded" />
-          <CodeBlock title="FORMATTED_CODE" value={formattedCode} filename={`formatted.${fmtKind}`} />
+          <CodeBlock title="Formatted code" value={formattedCode} filename={`formatted.${fmtKind}`} />
         </div>
       )}
 
@@ -431,11 +431,11 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
             <textarea rows={7} value={playJs} onChange={(e) => setPlayJs(e.target.value)} className="terminal-input p-3 rounded" placeholder="JavaScript" />
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setPlayLogs([])} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Play className="w-3.5 h-3.5" /><span>CLEAR_LOGS</span></button>
-            <button type="button" onClick={drawCodeToCanvas} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">EXPORT_CODE_TO_IMAGE_PNG</button>
+            <button type="button" onClick={() => setPlayLogs([])} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Play className="w-3.5 h-3.5" /><span>Clear logs</span></button>
+            <button type="button" onClick={drawCodeToCanvas} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Export as PNG</button>
           </div>
           <iframe title="Sandbox" sandbox="allow-scripts" srcDoc={sandboxSrcDoc} className="w-full h-44 rounded border border-[var(--border-subtle)] bg-[#070a0e]" />
-          <CodeBlock title="SANDBOX_CONSOLE" value={playLogs.join('\n')} filename="console.log" />
+          <CodeBlock title="Console output" value={playLogs.join('\n')} filename="console.log" />
           <canvas ref={codeImgRef} className="hidden" />
         </div>
       )}
@@ -471,7 +471,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-2">
-            <div className="text-[var(--accent-emerald)]">UNIX_TIMESTAMP &amp; CRON</div>
+            <div className="text-[var(--accent-emerald)]">Unix timestamp &amp; cron</div>
             <input type="number" value={epochSec} onChange={(e) => setEpochSec(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded" />
             <div className="text-[var(--text-secondary)]">ISO: {new Date(epochSec * 1000).toISOString()}</div>
             <input value={cronExpr} onChange={(e) => setCronExpr(e.target.value)} className="terminal-input w-full px-2.5 py-1.5 rounded mt-2" />
@@ -500,7 +500,7 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
             </div>
             <div className="text-[var(--accent-emerald-bright)]">{commitType}({commitScope}): {commitMsg}</div>
             <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
-              <div className="text-[var(--accent-amber)]">BRANCH_SLUG &amp; GITHUB_URL_PARSER</div>
+              <div className="text-[var(--accent-amber)]">Branch slug &amp; GitHub URL parser</div>
               <div className="flex gap-2">
                 <input value={branchTicket} onChange={(e) => setBranchTicket(e.target.value)} className="terminal-input w-24 px-2 py-1 rounded" />
                 <input value={branchTitle} onChange={(e) => setBranchTitle(e.target.value)} className="terminal-input flex-1 px-2 py-1 rounded" />
@@ -544,11 +544,11 @@ export function DevNetCodeEngine({ mode }: { mode: string }) {
       {tab === 'sys' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="terminal-panel rounded-lg p-4 space-y-2">
-            <div className="text-[var(--accent-emerald)]">LIVE_KEYBOARD_TESTER (PRESS ANY KEY)</div>
+            <div className="text-[var(--accent-emerald)]">Keyboard tester (press any key)</div>
             <div className="p-4 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] text-center">
               {lastKey ? `${lastKey.key} | code=${lastKey.code} | keyCode=${lastKey.keyCode} | mods=${lastKey.mods}` : 'Press any key on your keyboard...'}
             </div>
-            <div className="pt-2 text-[var(--accent-amber)]">BROWSER_CAPABILITIES</div>
+            <div className="pt-2 text-[var(--accent-amber)]">Browser info</div>
             <div className="text-[var(--text-secondary)] space-y-1">
               <div>User-Agent: {navigator.userAgent}</div>
               <div>Viewport: {window.innerWidth}×{window.innerHeight} · DPR {window.devicePixelRatio}</div>

@@ -18,7 +18,7 @@ function resolveTextTab(mode: string): TextTab {
 
 const SAMPLE_MD = `# anything2anything // Markdown Studio
 
-Welcome to **A2A**, a 100% browser-local workbench with 550+ tools.
+Welcome to **anything2anything** — free tools that run right in your browser.
 
 ## Features
 - Zero uploads: all processing runs locally in RAM
@@ -326,7 +326,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
                 </div>
               )}
             </div>
-            <CodeBlock title="TRANSFORMED_OUTPUT" value={transformedOutput} filename="transformed.txt" maxHeightClass="max-h-[340px]" />
+            <CodeBlock title="Transformed text" value={transformedOutput} filename="transformed.txt" maxHeightClass="max-h-[340px]" />
           </div>
         )}
 
@@ -341,7 +341,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
               <option value="extract-numbers">Extract Numbers</option>
               <option value="extract-phones">Extract Phone Numbers</option>
             </select>
-            <CodeBlock title="EXTRACTED_ITEMS" value={extractedOutput} filename="extracted.txt" />
+            <CodeBlock title="Extracted items" value={extractedOutput} filename="extracted.txt" />
           </div>
         )}
 
@@ -356,7 +356,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
               <option value="strike">Combining Strikethrough</option>
               <option value="upside">Upside Down Flip</option>
             </select>
-            <CodeBlock title="UNICODE_STYLIZED" value={mapUnicodeFont(input, fancyStyle)} filename="unicode-text.txt" />
+            <CodeBlock title="Styled text" value={mapUnicodeFont(input, fancyStyle)} filename="unicode-text.txt" />
           </div>
         )}
 
@@ -366,7 +366,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
               <span>PARAGRAPHS:</span>
               <input type="number" min={1} max={20} value={loremParas} onChange={(e) => setLoremParas(Number(e.target.value))} className="terminal-input w-20 px-2 py-1 rounded" />
             </div>
-            <CodeBlock title="LOREM_IPSUM" value={loremOutput} filename="lorem.txt" />
+            <CodeBlock title="Placeholder text" value={loremOutput} filename="lorem.txt" />
           </div>
         )}
       </div>

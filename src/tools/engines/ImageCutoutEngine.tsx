@@ -194,7 +194,7 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>LOAD_SAMPLE</span>
+            <span>Load sample</span>
           </button>
         </DropFileArea>
       ) : (
@@ -220,7 +220,7 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
                   className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>DOWNLOAD_PNG</span>
+                  <span>Download PNG</span>
                 </button>
               </div>
             </div>
@@ -251,7 +251,7 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
 
           <div className="lg:col-span-4 terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
             <div>
-              <label className="block text-[11px] text-[var(--text-secondary)] mb-1">CUTOUT_ENGINE</label>
+              <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Removal method</label>
               <select
                 value={cutoutMode}
                 onChange={(e) => setCutoutMode(e.target.value as CutoutMode)}
@@ -281,7 +281,7 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
 
             <div>
               <div className="flex justify-between text-[11px] text-[var(--text-secondary)]">
-                <span>EDGE_FEATHER</span>
+                <span>Edge softness</span>
                 <span className="text-[var(--accent-emerald)]">{feather}</span>
               </div>
               <input
@@ -298,7 +298,7 @@ export function ImageCutoutEngine({ mode }: { mode: string }) {
               <div>
                 <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mb-1">
                   <Pipette className="w-3.5 h-3.5" />
-                  <span>KEY_COLOR ({keyHex})</span>
+                  <span>Key color ({keyHex})</span>
                 </label>
                 <input
                   type="color"

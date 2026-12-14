@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const p = location.pathname;
     if (p.startsWith('/tools/')) return;
     if (p === '/') {
-      document.title = 'anything2anything // 500+ Browser-Local Utility Workbench';
+      document.title = 'anything2anything — Free Browser-Local File & Dev Tools';
     } else if (p === '/tools') {
       document.title = 'All Tools — anything2anything';
     } else {
@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (cat) {
         document.title = `${cat.name} Tools — anything2anything`;
       } else {
-        const label = p.replace(/^\//, '').split('/').pop() ?? 'Workbench';
+        const label = p.replace(/^\//, '').split('/').pop() ?? 'Tools';
         document.title = `${label.charAt(0).toUpperCase() + label.slice(1)} — anything2anything`;
       }
     }
@@ -59,11 +59,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Terminal className="w-4 h-4 text-[var(--accent-emerald-bright)]" />
             </div>
             <div className="leading-tight">
-              <div className="font-mono text-xs sm:text-sm font-bold tracking-tight text-[var(--text-primary)] group-hover:text-[var(--accent-emerald-bright)] transition">
+              <div className="text-xs sm:text-sm font-bold tracking-tight text-[var(--text-primary)] group-hover:text-[var(--accent-emerald)] transition">
                 anything2anything
               </div>
-              <div className="hidden sm:block font-mono text-[10px] text-[var(--accent-emerald)] tracking-widest">
-                A2A // LOCAL_WORKBENCH
+              <div className="hidden sm:block text-[10px] font-medium text-[var(--text-muted)]">
+                Private local tools
               </div>
             </div>
           </Link>
@@ -75,9 +75,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex-1 min-w-0 max-w-xl flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 rounded-md terminal-input hover:border-[var(--accent-emerald)] transition cursor-pointer"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[var(--accent-emerald)] shrink-0" />
-              <span className="font-mono text-xs text-[var(--text-muted)] truncate">
-                $ launch {TOOL_CATALOG.length}+ tools (pdf, webp, dxf, jwt)...
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+              <span className="text-xs text-[var(--text-muted)] truncate">
+                Search {TOOL_CATALOG.length} tools (PDF, WebP, JSON, QR)...
               </span>
             </span>
             <kbd className="hidden md:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
@@ -91,37 +91,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setPrivacyOpen((p) => !p)}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded font-mono text-[11px] bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)] cursor-pointer"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)]/30 cursor-pointer"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-emerald-bright)] pulse-dot" />
-                <span>LOCAL_ONLY</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-emerald)] pulse-dot" />
+                <span>Runs locally</span>
               </button>
               {privacyOpen && (
                 <div
                   className="absolute right-0 mt-2 w-72 terminal-panel rounded-lg p-3.5 text-xs z-50 border border-[var(--border-strong)]"
                   onMouseLeave={() => setPrivacyOpen(false)}
                 >
-                  <div className="flex items-center gap-2 font-mono text-[var(--accent-emerald-bright)] mb-1.5">
+                  <div className="flex items-center gap-2 font-semibold text-[var(--accent-emerald-bright)] mb-1.5">
                     <ShieldCheck className="w-4 h-4" />
-                    <span>ZERO-UPLOAD ARCHITECTURE</span>
+                    <span>No uploads required</span>
                   </div>
                   <p className="text-[var(--text-secondary)] leading-relaxed">
-                    Every file conversion, PDF edit, cryptographic operation, and audio/video process runs inside your active browser tab. No files are uploaded.
+                    Files are processed right inside your browser tab. Your documents, images, and passwords never leave your device.
                   </p>
-                  <div className="mt-2.5 pt-2 border-t border-[var(--border-subtle)] flex justify-between font-mono text-[11px]">
+                  <div className="mt-2.5 pt-2 border-t border-[var(--border-subtle)] flex justify-between text-[11px] font-medium">
                     <Link
                       to="/privacy"
                       onClick={() => setPrivacyOpen(false)}
                       className="text-[var(--accent-emerald)] hover:underline"
                     >
-                      Privacy Center →
+                      Privacy details →
                     </Link>
                     <Link
                       to="/settings"
                       onClick={() => setPrivacyOpen(false)}
                       className="text-[var(--text-secondary)] hover:underline"
                     >
-                      Inspect Storage
+                      Storage settings
                     </Link>
                   </div>
                 </div>
@@ -176,43 +176,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleTheme}
               className="p-1.5 rounded terminal-btn-secondary cursor-pointer"
-              title={resolvedTheme === 'dark' ? 'Switch to Phosphor Light' : 'Switch to Cyber Dark'}
+              title="Switch theme"
             >
               {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
-        {/* Horizontal Terminal Category Ribbon */}
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-input)]">
+        {/* Horizontal Category Navigation */}
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <nav className="max-w-[1440px] mx-auto px-3 sm:px-5 flex items-center lg:flex-wrap gap-1 overflow-x-auto terminal-scrollbar py-1.5">
             <NavLink
               to="/"
               end
               className={({ isActive }) =>
-                `inline-flex items-center gap-1 px-2 py-1 rounded font-mono text-[11px] shrink-0 border transition ${
+                `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium shrink-0 border transition ${
                   isActive
-                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/30'
                     : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                 }`
               }
             >
-              <Home className="w-3 h-3" />
-              <span>HOME</span>
+              <Home className="w-3.5 h-3.5" />
+              <span>Home</span>
             </NavLink>
 
             <NavLink
               to="/tools"
               className={({ isActive }) =>
-                `inline-flex items-center gap-1 px-2 py-1 rounded font-mono text-[11px] shrink-0 border transition ${
+                `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium shrink-0 border transition ${
                   isActive
-                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/30'
                     : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                 }`
               }
             >
-              <Grid2X2 className="w-3 h-3" />
-              <span>ALL ({TOOL_CATALOG.length})</span>
+              <Grid2X2 className="w-3.5 h-3.5" />
+              <span>All ({TOOL_CATALOG.length})</span>
             </NavLink>
 
             <span className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
@@ -223,15 +223,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={cat.id}
                   to={`/${cat.id}`}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded font-mono text-[11px] shrink-0 border transition ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium shrink-0 border transition ${
                     active
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--accent-emerald)]'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--accent-emerald)]/40'
                       : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                   }`}
                 >
-                  <span style={{ color: cat.accentHex }}>[{cat.code}]</span>
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: cat.accentHex }}
+                  />
                   <span>{cat.name}</span>
-                  <span className="text-[10px] text-[var(--text-muted)]">{COUNTS[cat.id]}</span>
+                  <span className="text-[11px] font-normal text-[var(--text-muted)]">{COUNTS[cat.id]}</span>
                 </Link>
               );
             })}
@@ -244,12 +247,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      {/* Compact Terminal Footer */}
+      {/* Compact Footer */}
       <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] mt-10 no-print">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-mono text-xs text-[var(--text-muted)]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
           <div>
             <span className="text-[var(--text-primary)] font-semibold">anything2anything</span>{' '}
-            <span>// {TOOL_CATALOG.length} Browser-Local Tools across 12 Categories · Zero Uploads</span>
+            <span>· {TOOL_CATALOG.length} free tools that run in your browser</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/tools" className="hover:text-[var(--accent-emerald)]">

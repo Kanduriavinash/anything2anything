@@ -24,46 +24,45 @@ export function ToolWorkbenchShell({ tool, statusText, children }: ToolWorkbench
 
   return (
     <div className="space-y-6">
-      {/* Terminal Breadcrumb & Tool Header */}
-      <div className="terminal-panel rounded-lg p-4 sm:p-5">
+      {/* Breadcrumb & Tool Header */}
+      <div className="terminal-panel rounded-xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <nav className="flex items-center gap-1.5 font-mono text-xs text-[var(--text-muted)]">
+          <nav className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <Link to="/" className="hover:text-[var(--accent-emerald)]">
-              ~
+              Home
             </Link>
             <ChevronRight className="w-3 h-3" />
             <Link to={`/${tool.category}`} className="hover:text-[var(--accent-emerald)]">
               {cat.name}
             </Link>
             <ChevronRight className="w-3 h-3" />
-            <span className="text-[var(--text-primary)]">{tool.slug}</span>
+            <span className="text-[var(--text-primary)] font-medium">{tool.title}</span>
           </nav>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-emerald-bright)] pulse-dot" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)]/25">
               <Lock className="w-3 h-3" />
-              <span>100% LOCAL · NO UPLOAD</span>
+              <span>Runs in your browser</span>
             </span>
 
             <button
               type="button"
               onClick={() => toggleFavorite(tool.slug)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] border cursor-pointer transition ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition ${
                 fav
-                  ? 'bg-[var(--accent-amber-dim)] text-[var(--accent-amber)] border-[var(--accent-amber)]'
+                  ? 'bg-[var(--accent-amber-dim)] text-[var(--accent-amber)] border-[var(--accent-amber)]/40'
                   : 'terminal-btn-secondary'
               }`}
             >
               <Star className={`w-3 h-3 ${fav ? 'fill-current' : ''}`} />
-              <span>{fav ? 'PINNED' : 'PIN'}</span>
+              <span>{fav ? 'Saved' : 'Save'}</span>
             </button>
 
             <a
               href="#related-tools"
-              className="terminal-btn-secondary px-2.5 py-1 rounded font-mono text-[11px]"
+              className="terminal-btn-secondary px-2.5 py-1 rounded-md text-[11px] font-medium"
             >
-              RELATED
+              Related
             </a>
           </div>
         </div>
@@ -72,14 +71,14 @@ export function ToolWorkbenchShell({ tool, statusText, children }: ToolWorkbench
           <div>
             <div className="flex items-center gap-2.5">
               <span
-                className="font-mono text-xs font-bold px-2 py-0.5 rounded border"
+                className="text-xs font-semibold px-2 py-0.5 rounded-md border"
                 style={{
-                  borderColor: `${cat.accentHex}66`,
+                  borderColor: `${cat.accentHex}33`,
                   color: cat.accentHex,
-                  backgroundColor: `${cat.accentHex}18`,
+                  backgroundColor: `${cat.accentHex}12`,
                 }}
               >
-                [{cat.code}]
+                {cat.code}
               </span>
               <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 {tool.title}
@@ -90,33 +89,33 @@ export function ToolWorkbenchShell({ tool, statusText, children }: ToolWorkbench
             </p>
           </div>
           {statusText && (
-            <div className="font-mono text-[11px] px-2.5 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--accent-emerald)]">
+            <div className="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent-emerald)]">
               {statusText}
             </div>
           )}
         </div>
       </div>
 
-      {/* Interactive Workbench */}
+      {/* Interactive Tool Area */}
       <div className="space-y-4">{children}</div>
 
-      {/* Live Telemetry Footer Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
-        <span>EXEC_MODE: BROWSER_RUNTIME // ENGINE: {tool.engine.toUpperCase()}</span>
-        <span>NET_UPLOAD: 0 BYTES // WORKER: {tool.mode}</span>
+      {/* Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+        <span>Processed locally in your browser · No server uploads</span>
+        <span className="font-mono text-[11px]">{tool.slug}</span>
       </div>
 
       {/* How To Use + FAQ */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="terminal-panel rounded-lg p-4">
-          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--accent-emerald)] mb-3">
-            // EXECUTION_WORKFLOW
+        <section className="terminal-panel rounded-xl p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
+            How to use
           </h2>
           <ol className="space-y-2.5">
             {steps.map((step, i) => (
               <li key={i} className="flex items-start gap-3 text-xs text-[var(--text-secondary)]">
-                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--accent-emerald-bright)] shrink-0">
-                  0{i + 1}
+                <span className="text-[11px] font-semibold w-5 h-5 rounded-full bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald)] flex items-center justify-center shrink-0">
+                  {i + 1}
                 </span>
                 <span className="pt-0.5 leading-relaxed">{step}</span>
               </li>
@@ -124,9 +123,9 @@ export function ToolWorkbenchShell({ tool, statusText, children }: ToolWorkbench
           </ol>
         </section>
 
-        <section className="terminal-panel rounded-lg p-4">
-          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--accent-amber)] mb-3">
-            // SPECIFICATIONS_&_FAQ
+        <section className="terminal-panel rounded-xl p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
+            Questions &amp; answers
           </h2>
           <div className="divide-y divide-[var(--border-subtle)]">
             {faqs.map((faq, idx) => {
@@ -160,14 +159,14 @@ export function ToolWorkbenchShell({ tool, statusText, children }: ToolWorkbench
       {/* Related Tools */}
       <section id="related-tools" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)]">
-            // RELATED_{cat.code}_WORKBENCHES
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            Related {cat.name} tools
           </h2>
           <Link
             to={`/${tool.category}`}
-            className="font-mono text-xs text-[var(--accent-emerald)] hover:underline"
+            className="text-xs font-medium text-[var(--accent-emerald)] hover:underline"
           >
-            VIEW ALL {cat.name.toUpperCase()} →
+            View all {cat.name} →
           </Link>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

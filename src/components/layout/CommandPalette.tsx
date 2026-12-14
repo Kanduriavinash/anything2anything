@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Search, Star, Terminal, X } from 'lucide-react';
+import { ArrowRight, Search, Star, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CATEGORIES, CATEGORY_MAP } from '../../data/categories';
 import { searchTools, TOOL_CATALOG } from '../../data/catalog';
@@ -62,31 +62,30 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 backdrop-blur-sm pt-14 px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/45 backdrop-blur-xs pt-14 px-4"
       onClick={() => setCommandOpen(false)}
     >
       <div
-        className="terminal-panel w-full max-w-3xl rounded-lg overflow-hidden border border-[var(--border-strong)]"
+        className="terminal-panel w-full max-w-3xl rounded-xl overflow-hidden border border-[var(--border-strong)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-input)]">
-          <Terminal className="w-4 h-4 text-[var(--accent-emerald)] shrink-0" />
-          <span className="font-mono text-xs text-[var(--accent-emerald)] shrink-0">a2a://</span>
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <Search className="w-4 h-4 text-[var(--accent-emerald)] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search 550+ tools, extensions (webp, dxf, pdf, jwt), or operations..."
-            className="w-full bg-transparent text-sm font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            placeholder="Search tools, formats (webp, dxf, pdf, jwt), or actions..."
+            className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1.5 py-0.5 border border-[var(--border-subtle)] rounded"
+              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-0.5 border border-[var(--border-subtle)] rounded cursor-pointer"
             >
-              CLR
+              Clear
             </button>
           )}
           <button
@@ -103,35 +102,35 @@ export function CommandPalette() {
           <button
             type="button"
             onClick={() => setCatFilter('all')}
-            className={`px-2 py-0.5 rounded font-mono text-[11px] shrink-0 border transition ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 border transition cursor-pointer ${
               catFilter === 'all'
-                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
                 : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            ALL
+            All
           </button>
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setCatFilter(c.id)}
-              className={`px-2 py-0.5 rounded font-mono text-[11px] shrink-0 border transition ${
+              className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 border transition cursor-pointer ${
                 catFilter === c.id
-                  ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                  ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
                   : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              [{c.code}]
+              {c.name}
             </button>
           ))}
         </div>
 
         <div className="max-h-[55vh] overflow-y-auto terminal-scrollbar divide-y divide-[var(--border-subtle)]">
           {results.length === 0 ? (
-            <div className="p-8 text-center font-mono text-sm text-[var(--text-muted)]">
+            <div className="p-8 text-center text-sm text-[var(--text-muted)]">
               <Search className="w-5 h-5 mx-auto mb-2 opacity-60" />
-              No matching command found for &quot;{query}&quot;
+              No matching tool found for &quot;{query}&quot;
             </div>
           ) : (
             results.map((tool, idx) => {
@@ -190,13 +189,13 @@ export function CommandPalette() {
           )}
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2 bg-[var(--bg-input)] border-t border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
+        <div className="flex items-center justify-between px-4 py-2 bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
-            <span>↵ Launch</span>
-            <span>ESC Close</span>
+            <span>↵ Open</span>
+            <span>Esc Close</span>
           </div>
-          <span>{results.length} matched · 100% local</span>
+          <span>{results.length} results</span>
         </div>
       </div>
     </div>

@@ -67,13 +67,13 @@ export function UniversalDropZone() {
     : [];
 
   return (
-    <div className="terminal-panel rounded-lg border border-[var(--border-strong)] overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] font-mono text-xs">
-        <div className="flex items-center gap-2 text-[var(--accent-emerald-bright)]">
-          <HardDrive className="w-3.5 h-3.5" />
-          <span>UNIVERSAL_DROP_ZONE // MAGIC-BYTE ROUTER</span>
+    <div className="terminal-panel rounded-xl border border-[var(--border-subtle)] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-xs">
+        <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+          <HardDrive className="w-3.5 h-3.5 text-[var(--accent-emerald)]" />
+          <span>Quick file drop</span>
         </div>
-        <span className="text-[var(--text-muted)]">DROP FILE OR CTRL+V PASTE</span>
+        <span className="text-[var(--text-muted)]">Drop a file or press Ctrl+V</span>
       </div>
 
       <div
@@ -108,26 +108,26 @@ export function UniversalDropZone() {
         {!activeHandoffPreview ? (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4 text-center sm:text-left">
-              <div className="w-12 h-12 rounded-md border border-[var(--accent-emerald)] bg-[var(--accent-emerald-dim)] flex items-center justify-center shrink-0">
-                <FileUp className="w-6 h-6 text-[var(--accent-emerald-bright)]" />
+              <div className="w-12 h-12 rounded-xl border border-[var(--accent-emerald)]/30 bg-[var(--accent-emerald-dim)] flex items-center justify-center shrink-0">
+                <FileUp className="w-6 h-6 text-[var(--accent-emerald)]" />
               </div>
               <div>
                 <div className="text-sm font-semibold text-[var(--text-primary)]">
                   {scanning
-                    ? 'Inspecting magic bytes locally...'
-                    : 'Drop any Image, PDF, DXF, CSV, JSON, ZIP, Audio, Video, or Text file'}
+                    ? 'Detecting file type...'
+                    : 'Drop any image, PDF, DXF, CSV, JSON, ZIP, audio, video, or text file'}
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono">
-                  Detects format locally via IndexedDB · Zero uploads · Or press <kbd className="px-1 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">Ctrl+V</kbd> to paste image/text
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  We detect the format right in your browser and suggest matching tools. You can also press <kbd className="font-mono px-1 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[11px]">Ctrl+V</kbd>.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="terminal-btn-primary px-4 py-2 rounded font-mono text-xs shrink-0 cursor-pointer"
+              className="terminal-btn-primary px-4 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
             >
-              SELECT_FILE
+              Choose file
             </button>
           </div>
         ) : (
@@ -150,9 +150,9 @@ export function UniversalDropZone() {
                 <button
                   type="button"
                   onClick={() => inputRef.current?.click()}
-                  className="terminal-btn-secondary px-2.5 py-1 rounded font-mono text-[11px]"
+                  className="terminal-btn-secondary px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
                 >
-                  SWAP FILE
+                  Change file
                 </button>
                 <button
                   type="button"
@@ -175,9 +175,9 @@ export function UniversalDropZone() {
             )}
 
             <div>
-              <div className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--accent-amber)] mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>ROUTED WORKBENCHES (CLICK TO OPEN WITH FILE LOADED):</span>
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] mb-2">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-emerald)]" />
+                <span>Open this file in:</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {recommendedTools.map((tool) => (
@@ -185,7 +185,7 @@ export function UniversalDropZone() {
                     key={tool.slug}
                     type="button"
                     onClick={() => navigate(`/tools/${tool.slug}`)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs terminal-elevated hover:border-[var(--accent-emerald)] hover:text-[var(--accent-emerald-bright)] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium terminal-elevated hover:border-[var(--accent-emerald)] hover:text-[var(--accent-emerald)] transition cursor-pointer"
                   >
                     <span>{tool.title}</span>
                     <ArrowRight className="w-3 h-3" />

@@ -106,7 +106,7 @@ export function DataStatsMockEngine({ mode }: { mode: string }) {
         <div className="terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
           <textarea rows={4} value={numbersText} onChange={(e) => setNumbersText(e.target.value)} className="terminal-input w-full p-3 rounded" placeholder="Paste comma or space separated numbers..." />
           <label className="flex items-center gap-2">
-            <span>CUSTOM_PERCENTILE (P{customPct}):</span>
+            <span>Custom percentile (P{customPct}):</span>
             <input type="number" min={1} max={99} value={customPct} onChange={(e) => setCustomPct(Number(e.target.value))} className="terminal-input w-20 px-2 py-1 rounded" />
           </label>
           {stats && (
@@ -160,7 +160,7 @@ export function DataStatsMockEngine({ mode }: { mode: string }) {
               ))}
             </div>
           </div>
-          <CodeBlock title="GENERATED_MOCK_DATA" value={generatedMock} filename={`mock.${mockFormat}`} />
+          <CodeBlock title="Sample data" value={generatedMock} filename={`mock.${mockFormat}`} />
         </div>
       )}
     </div>

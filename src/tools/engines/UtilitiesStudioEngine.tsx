@@ -312,7 +312,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             </div>
             <DropFileArea
               accept="image/*"
-              label="QR SCANNER: Drop an image containing a QR code to decode locally"
+              label="Drop an image containing a QR code to scan"
               onFiles={async (fs) => {
                 const img = await loadImageFromFile(fs[0]);
                 const c = document.createElement('canvas');
@@ -331,10 +331,10 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
           <div className="terminal-panel rounded-lg p-4 flex flex-col items-center justify-center gap-4">
             {qrPngUrl && <img src={qrPngUrl} alt="QR Code" className="w-56 h-56 rounded border border-[var(--border-subtle)] bg-white p-2" />}
             <div className="flex gap-2">
-              <button type="button" onClick={() => downloadText(qrSvg, 'qr-code.svg', 'image/svg+xml')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">EXPORT_SVG</button>
+              <button type="button" onClick={() => downloadText(qrSvg, 'qr-code.svg', 'image/svg+xml')} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">Export SVG</button>
               <a href={qrPngUrl} download="qr-code.png" className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded">
                 <Download className="w-3.5 h-3.5" />
-                <span>EXPORT_PNG</span>
+                <span>Export PNG</span>
               </a>
             </div>
           </div>
@@ -380,7 +380,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
             {['sin(', 'cos(', 'tan(', 'sqrt(', 'log(', 'pi', 'e', '**2', '(', ')'].map((tok) => (
               <button key={tok} type="button" onClick={() => setCalcExpr((p) => p + tok)} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">{tok}</button>
             ))}
-            <button type="button" onClick={() => setCalcHistory((h) => [`${calcExpr} = ${calcResult}`, ...h.slice(0, 9)])} className="terminal-btn-primary px-3 py-1 rounded ml-auto cursor-pointer">SAVE_HISTORY</button>
+            <button type="button" onClick={() => setCalcHistory((h) => [`${calcExpr} = ${calcResult}`, ...h.slice(0, 9)])} className="terminal-btn-primary px-3 py-1 rounded ml-auto cursor-pointer">Save to history</button>
           </div>
           {calcHistory.length > 0 && <div className="text-[11px] text-[var(--text-secondary)] space-y-1">{calcHistory.map((h, i) => <div key={i}>{h}</div>)}</div>}
         </div>
@@ -409,7 +409,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <label className="block">INTEGER_TO_BASES_&_ROMAN_&_WORDS: <input type="number" value={baseDec} onChange={(e) => setBaseDec(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
+            <label className="block">Number to bases, Roman numerals &amp; words: <input type="number" value={baseDec} onChange={(e) => setBaseDec(Number(e.target.value))} className="terminal-input w-full px-2.5 py-1.5 rounded mt-1" /></label>
             <div className="space-y-1 text-[11px]">
               <div>BIN: {baseDec.toString(2)}</div>
               <div>OCT: {baseDec.toString(8)}</div>
@@ -444,7 +444,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">HEALTH_BMI_&_PERCENTAGE_&_QUADRATIC_&_PRIME</div>
+            <div className="text-[var(--accent-emerald)]">BMI, percentages, quadratic &amp; primes</div>
             <div className="grid grid-cols-2 gap-2">
               <label>WEIGHT (KG): <input type="number" value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>HEIGHT (CM): <input type="number" value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
@@ -456,7 +456,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               <div>{pctX}% of {pctY} = <strong>{((pctX / 100) * pctY).toFixed(2)}</strong> | Discounted: <strong>{(pctY * (1 - pctX / 100)).toFixed(2)}</strong> | +Tax: <strong>{(pctY * (1 + pctX / 100)).toFixed(2)}</strong></div>
             </div>
             <div className="grid grid-cols-4 gap-2">
-              <label>PRIME_N: <input type="number" value={primeTestNum} onChange={(e) => setPrimeTestNum(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Test prime: <input type="number" value={primeTestNum} onChange={(e) => setPrimeTestNum(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>a: <input type="number" value={quadA} onChange={(e) => setQuadA(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>b: <input type="number" value={quadB} onChange={(e) => setQuadB(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>c: <input type="number" value={quadC} onChange={(e) => setQuadC(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
@@ -506,7 +506,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">WORLD_CLOCK &amp; DATE_DIFF</div>
+            <div className="text-[var(--accent-emerald)]">World clock &amp; date difference</div>
             <div className="grid grid-cols-2 gap-2">
               {['UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo', 'Asia/Kolkata'].map((tz) => (
                 <div key={tz} className="terminal-elevated p-2 rounded">
@@ -547,7 +547,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
                 className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
               >
                 <Dices className="w-3.5 h-3.5" />
-                <span>ROLL_D{diceSides}</span>
+                <span>Roll d{diceSides}</span>
               </button>
             </div>
             <div className="space-y-1">{diceLog.map((d, i) => <div key={i} className="text-[var(--accent-emerald-bright)]">{d}</div>)}</div>

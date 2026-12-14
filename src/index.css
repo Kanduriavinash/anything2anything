@@ -2,6 +2,30 @@
 
 @layer base {
   :root,
+  [data-theme="light"] {
+    --bg-canvas: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f1f5f9;
+    --bg-input: #ffffff;
+    --bg-hover: #e2e8f0;
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent-emerald: #059669;
+    --accent-emerald-bright: #047857;
+    --accent-emerald-dim: rgba(5, 150, 105, 0.09);
+    --accent-amber: #b45309;
+    --accent-amber-dim: rgba(217, 119, 6, 0.1);
+    --accent-danger: #e11d48;
+    --btn-primary-text: #ffffff;
+    --grid-dot: transparent;
+    --top-glow: transparent;
+    --shadow-panel: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    color-scheme: light;
+  }
+
   [data-theme="dark"] {
     --bg-canvas: #06080c;
     --bg-surface: #0b1017;
@@ -11,39 +35,19 @@
     --border-subtle: #1c2635;
     --border-strong: #2b3a4f;
     --text-primary: #e6edf3;
-    --text-secondary: #8b9bb4;
-    --text-muted: #5a6a82;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
     --accent-emerald: #10b981;
     --accent-emerald-bright: #34d399;
     --accent-emerald-dim: rgba(16, 185, 129, 0.14);
     --accent-amber: #f59e0b;
     --accent-amber-dim: rgba(245, 158, 11, 0.14);
     --accent-danger: #f43f5e;
-    --grid-dot: rgba(16, 185, 129, 0.08);
+    --btn-primary-text: #03150d;
+    --grid-dot: rgba(16, 185, 129, 0.07);
+    --top-glow: rgba(16, 185, 129, 0.03);
     --shadow-panel: 0 10px 30px -10px rgba(0, 0, 0, 0.75);
     color-scheme: dark;
-  }
-
-  [data-theme="light"] {
-    --bg-canvas: #f2f5f7;
-    --bg-surface: #ffffff;
-    --bg-elevated: #e8eef3;
-    --bg-input: #f8fafc;
-    --bg-hover: #dde6ee;
-    --border-subtle: #cfd8e3;
-    --border-strong: #9fb0c4;
-    --text-primary: #0b121c;
-    --text-secondary: #3f4f63;
-    --text-muted: #687a91;
-    --accent-emerald: #059669;
-    --accent-emerald-bright: #047857;
-    --accent-emerald-dim: rgba(5, 150, 105, 0.12);
-    --accent-amber: #d97706;
-    --accent-amber-dim: rgba(217, 119, 6, 0.12);
-    --accent-danger: #e11d48;
-    --grid-dot: rgba(5, 150, 105, 0.09);
-    --shadow-panel: 0 8px 24px -8px rgba(15, 23, 42, 0.12);
-    color-scheme: light;
   }
 
   html,
@@ -52,7 +56,7 @@
     padding: 0;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
     min-height: 100vh;
   }
@@ -65,12 +69,12 @@
   }
 }
 
-/* Terminal dot-matrix backdrop — unmistakably Cyber Terminal, distinct from warm cream paper UIs */
+/* Subtle dot backdrop only in dark mode; crisp clean canvas in light mode */
 .terminal-backdrop {
   background-color: var(--bg-canvas);
   background-image:
     radial-gradient(var(--grid-dot) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(16, 185, 129, 0.03) 0%, transparent 280px);
+    linear-gradient(180deg, var(--top-glow) 0%, transparent 280px);
   background-size: 24px 24px, 100% 100%;
 }
 
@@ -99,9 +103,9 @@
 
 .terminal-btn-primary {
   background-color: var(--accent-emerald);
-  color: #03150d;
+  color: var(--btn-primary-text);
   font-weight: 600;
-  border: 1px solid var(--accent-emerald-bright);
+  border: 1px solid var(--accent-emerald);
   transition: filter 0.15s ease, transform 0.1s ease;
 }
 

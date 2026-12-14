@@ -18,14 +18,14 @@ export function DirectoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="terminal-panel rounded-lg p-5 space-y-4">
+      <div className="terminal-panel rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-              Complete Tool Directory ({TOOL_CATALOG.length} Unique Tools)
+              All tools ({TOOL_CATALOG.length})
             </h1>
             <p className="text-xs text-[var(--text-secondary)] mt-1">
-              Every tool executes locally inside your browser tab with zero server uploads.
+              Every tool runs right in your browser without uploading files.
             </p>
           </div>
           <div className="relative w-full sm:w-80">
@@ -34,33 +34,32 @@ export function DirectoryPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search entire catalog..."
-              className="terminal-input w-full pl-9 pr-3 py-2 rounded font-mono text-xs"
+              placeholder="Search all tools..."
+              className="terminal-input w-full pl-9 pr-3 py-2 rounded-md text-xs"
             />
           </div>
         </div>
 
-        {/* Category Summary Matrix */}
-        <div className="overflow-x-auto border border-[var(--border-subtle)] rounded">
-          <table className="w-full text-left font-mono text-xs">
-            <thead className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)]">
+        {/* Category Summary */}
+        <div className="overflow-x-auto border border-[var(--border-subtle)] rounded-lg">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
               <tr>
-                <th className="px-3 py-2">CODE</th>
-                <th className="px-3 py-2">CATEGORY</th>
-                <th className="px-3 py-2">TOOLS</th>
-                <th className="px-3 py-2">SCOPE</th>
+                <th className="px-3 py-2 font-semibold">Category</th>
+                <th className="px-3 py-2 font-semibold">Tools</th>
+                <th className="px-3 py-2 font-semibold">What&apos;s inside</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {CATEGORIES.map((c) => (
-                <tr key={c.id} className="hover:bg-[var(--bg-hover)]">
-                  <td className="px-3 py-2" style={{ color: c.accentHex }}>[{c.code}]</td>
+                <tr key={c.id} className="hover:bg-[var(--bg-hover)]/60">
                   <td className="px-3 py-2">
-                    <Link to={`/${c.id}`} className="text-[var(--text-primary)] hover:text-[var(--accent-emerald)] font-semibold">
+                    <Link to={`/${c.id}`} className="inline-flex items-center gap-2 text-[var(--text-primary)] hover:text-[var(--accent-emerald)] font-semibold">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.accentHex }} />
                       {c.name}
                     </Link>
                   </td>
-                  <td className="px-3 py-2 text-[var(--accent-emerald)]">{COUNTS[c.id]}</td>
+                  <td className="px-3 py-2 font-medium text-[var(--accent-emerald)]">{COUNTS[c.id]}</td>
                   <td className="px-3 py-2 text-[var(--text-secondary)]">{c.shortDesc}</td>
                 </tr>
               ))}
@@ -68,30 +67,30 @@ export function DirectoryPage() {
           </table>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+        <div className="flex flex-wrap gap-1.5 text-xs">
           <button
             type="button"
             onClick={() => setActiveCat('all')}
-            className={`px-2.5 py-1 rounded border cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md border cursor-pointer font-medium ${
               activeCat === 'all'
-                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
-                : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
+                : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            ALL ({TOOL_CATALOG.length})
+            All ({TOOL_CATALOG.length})
           </button>
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setActiveCat(c.id)}
-              className={`px-2.5 py-1 rounded border cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md border cursor-pointer font-medium ${
                 activeCat === c.id
-                  ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
-                  : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                  ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
+                  : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
-              [{c.code}] {c.name}
+              {c.name}
             </button>
           ))}
         </div>

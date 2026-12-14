@@ -79,8 +79,8 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
   const [presetId, setPresetId] = useState(() =>
     SOCIAL_PRESETS.find((p) => p.id === mode)?.id ?? 'og-image'
   );
-  const [headline, setHeadline] = useState('anything2anything // Zero-Upload Tools');
-  const [subtitle, setSubtitle] = useState('550+ Browser-Local Utilities · Cyber Terminal Workbench');
+  const [headline, setHeadline] = useState('anything2anything — Private Local Tools');
+  const [subtitle, setSubtitle] = useState('550+ free tools that run in your browser');
   const [bgTheme, setBgTheme] = useState<'cyber' | 'amber' | 'slate'>('cyber');
   const [textScale, setTextScale] = useState(1);
   const [roundAvatar, setRoundAvatar] = useState(mode === 'avatar');
@@ -119,7 +119,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
 
     let page = doc.addPage([595.28, 841.89]);
     let y = 790;
-    page.drawText(`${docType.toUpperCase()} // ${docNumber}`, { x: 48, y, size: 18, font: bold, color: rgb(0.05, 0.25, 0.18) });
+    page.drawText(`${docType.toUpperCase()} #${docNumber}`, { x: 48, y, size: 18, font: bold, color: rgb(0.05, 0.25, 0.18) });
     y -= 28;
     page.drawText(`FROM: ${fromOrg.replace(/\n/g, ' | ')}`, { x: 48, y, size: 10, font: regular });
     y -= 16;
@@ -286,8 +286,8 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
                 </label>
               </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => window.print()} className="terminal-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Printer className="w-3.5 h-3.5" /><span>PRINT</span></button>
-                <button type="button" onClick={() => void downloadInvoicePdf()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Download className="w-3.5 h-3.5" /><span>DOWNLOAD_PDF</span></button>
+                <button type="button" onClick={() => window.print()} className="terminal-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Printer className="w-3.5 h-3.5" /><span>Print</span></button>
+                <button type="button" onClick={() => void downloadInvoicePdf()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><Download className="w-3.5 h-3.5" /><span>Download PDF</span></button>
               </div>
             </div>
 
@@ -327,12 +327,12 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
                 className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>ADD_LINE_ITEM</span>
+                <span>Add item</span>
               </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label>QTY_LABEL: <input value={qtyLabel} onChange={(e) => setQtyLabel(e.target.value)} className="terminal-input w-full px-2 py-1 rounded" /></label>
+              <label>Quantity label: <input value={qtyLabel} onChange={(e) => setQtyLabel(e.target.value)} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>TAX (%): <input type="number" value={taxPct} onChange={(e) => setTaxPct(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>DISCOUNT (%): <input type="number" value={discountPct} onChange={(e) => setDiscountPct(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>SHIPPING: <input type="number" value={shipping} onChange={(e) => setShipping(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
@@ -384,9 +384,9 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
       {tab === 'biz-calc' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">PROFIT_MARGIN_&_MARKUP</div>
+            <div className="text-[var(--accent-emerald)]">Profit margin &amp; markup</div>
             <label className="block">COST ($): <input type="number" value={cost} onChange={(e) => setCost(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded mt-1" /></label>
-            <label className="block">SELLING_PRICE ($): <input type="number" value={sellPrice} onChange={(e) => setSellPrice(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded mt-1" /></label>
+            <label className="block">Selling price ($): <input type="number" value={sellPrice} onChange={(e) => setSellPrice(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded mt-1" /></label>
             <div className="terminal-elevated p-3 rounded space-y-1">
               <div>Profit: ${(sellPrice - cost).toFixed(2)}</div>
               <div>Gross Margin: {sellPrice ? (((sellPrice - cost) / sellPrice) * 100).toFixed(2) : 0}%</div>
@@ -395,7 +395,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
           </div>
 
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <div className="text-[var(--accent-emerald)]">MARKETING_ROAS_CTR_CPM_CPC</div>
+            <div className="text-[var(--accent-emerald)]">ROAS, CTR, CPM &amp; CPC</div>
             <div className="grid grid-cols-2 gap-2">
               <label>AD SPEND ($): <input type="number" value={adSpend} onChange={(e) => setAdSpend(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
               <label>REVENUE ($): <input type="number" value={adRevenue} onChange={(e) => setAdRevenue(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
@@ -420,7 +420,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
             <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Subtitle" className="terminal-input px-2.5 py-1.5 rounded" />
             <div className="flex gap-2 items-center">
               <select value={bgTheme} onChange={(e) => setBgTheme(e.target.value as typeof bgTheme)} className="terminal-input px-2 py-1.5 rounded">
-                <option value="cyber">Cyber Emerald</option>
+                <option value="cyber">Emerald</option>
                 <option value="amber">Amber Gold</option>
                 <option value="slate">Slate Dark</option>
               </select>
@@ -430,7 +430,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
               </label>
             </div>
             <label className="terminal-btn-secondary px-3 py-1.5 rounded text-center cursor-pointer">
-              <span>ADD_PHOTO_OVERLAY</span>
+              <span>Add photo</span>
               <input
                 type="file"
                 accept="image/*"
@@ -450,7 +450,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
               onClick={() => socialCanvasRef.current?.toBlob((b) => b && downloadBlob(b, `${presetId}.png`), 'image/png')}
               className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
             >
-              EXPORT_PNG
+              Export PNG
             </button>
           </div>
           <canvas ref={socialCanvasRef} className="max-w-full max-h-[54vh] mx-auto rounded border border-[var(--border-subtle)]" />
@@ -479,7 +479,7 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
             })}
           </div>
           <textarea rows={5} value={socialText} onChange={(e) => setSocialText(e.target.value)} className="terminal-input w-full p-3 rounded" />
-          <CodeBlock title="AUTO_SPLIT_THREAD_POSTS" value={threadChunks} filename="thread.txt" />
+          <CodeBlock title="Thread posts" value={threadChunks} filename="thread.txt" />
         </div>
       )}
     </div>

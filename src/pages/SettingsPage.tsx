@@ -13,34 +13,34 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="terminal-panel rounded-lg p-5 flex items-center gap-3">
+      <div className="terminal-panel rounded-xl p-5 flex items-center gap-3">
         <Settings className="w-5 h-5 text-[var(--accent-emerald)]" />
         <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">Workbench Settings &amp; Local Storage</h1>
+          <h1 className="text-xl font-bold text-[var(--text-primary)]">Settings &amp; local storage</h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Customize appearance, density, and inspect or wipe browser-local data.
+            Choose your theme, card spacing, and inspect or clear data saved in your browser.
           </p>
         </div>
       </div>
 
       {notice && (
-        <div className="p-3 rounded border border-[var(--accent-emerald)] bg-[var(--accent-emerald-dim)] font-mono text-xs text-[var(--accent-emerald-bright)]">
+        <div className="p-3 rounded-lg border border-[var(--accent-emerald)]/40 bg-[var(--accent-emerald-dim)] text-xs font-medium text-[var(--accent-emerald-bright)]">
           {notice}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
-        <div className="terminal-panel rounded-lg p-4 space-y-3">
-          <div className="text-[var(--accent-emerald)]">APPEARANCE_THEME</div>
-          <div className="grid grid-cols-3 gap-2">
-            {(['dark', 'light', 'system'] as const).map((m) => (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="terminal-panel rounded-xl p-4 space-y-3">
+          <div className="font-semibold text-[var(--text-primary)]">Theme</div>
+          <div className="grid grid-cols-3 gap-2 font-medium">
+            {(['light', 'dark', 'system'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setTheme(m)}
-                className={`py-2 rounded border uppercase cursor-pointer ${
+                className={`py-2 rounded-md border capitalize cursor-pointer ${
                   theme === m
-                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
                     : 'terminal-btn-secondary'
                 }`}
               >
@@ -50,17 +50,17 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="terminal-panel rounded-lg p-4 space-y-3">
-          <div className="text-[var(--accent-emerald)]">TILE_DENSITY</div>
-          <div className="grid grid-cols-2 gap-2">
+        <div className="terminal-panel rounded-xl p-4 space-y-3">
+          <div className="font-semibold text-[var(--text-primary)]">Card spacing</div>
+          <div className="grid grid-cols-2 gap-2 font-medium">
             {(['compact', 'comfortable'] as const).map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => setDensity(d)}
-                className={`py-2 rounded border uppercase cursor-pointer ${
+                className={`py-2 rounded-md border capitalize cursor-pointer ${
                   density === d
-                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
                     : 'terminal-btn-secondary'
                 }`}
               >
@@ -71,13 +71,13 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
+      <div className="terminal-panel rounded-xl p-4 space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[var(--accent-emerald)]">
-            <HardDrive className="w-4 h-4" />
-            <span>LOCALSTORAGE_INSPECTOR ({stats.keyCount} keys · {formatBytes(stats.totalBytes)})</span>
+          <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+            <HardDrive className="w-4 h-4 text-[var(--accent-emerald)]" />
+            <span>Saved browser data ({stats.keyCount} keys · {formatBytes(stats.totalBytes)})</span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 font-medium">
             <button
               type="button"
               onClick={() => {
@@ -85,28 +85,28 @@ export function SettingsPage() {
                 refreshStats();
                 setNotice('Cleared recent tool history.');
               }}
-              className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer"
+              className="terminal-btn-secondary px-3 py-1.5 rounded-md cursor-pointer"
             >
-              CLEAR_RECENT
+              Clear recent
             </button>
             <button
               type="button"
               onClick={async () => {
                 await wipeAllLocalData();
                 refreshStats();
-                setNotice('Erased all anything2anything localStorage and IndexedDB data.');
+                setNotice('Cleared all anything2anything data from your browser.');
               }}
-              className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-[var(--accent-danger)] cursor-pointer"
+              className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[var(--accent-danger)] cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>ERASE_ALL_LOCAL_DATA</span>
+              <span>Clear all data</span>
             </button>
           </div>
         </div>
 
-        <div className="border border-[var(--border-subtle)] rounded divide-y divide-[var(--border-subtle)]">
+        <div className="border border-[var(--border-subtle)] rounded-lg divide-y divide-[var(--border-subtle)] font-mono text-[11px]">
           {stats.keys.length === 0 ? (
-            <div className="p-4 text-[var(--text-muted)]">No keys currently stored in localStorage.</div>
+            <div className="p-4 text-[var(--text-muted)] font-sans text-xs">Nothing is currently saved in localStorage.</div>
           ) : (
             stats.keys.map((k) => (
               <div key={k.key} className="px-3 py-2 flex justify-between">

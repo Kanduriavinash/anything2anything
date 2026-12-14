@@ -5,7 +5,7 @@ import { downloadBlob, downloadText } from '../../utils/download';
 import { useTextHandoff } from '../../utils/useToolHandoff';
 
 const SAMPLE_CSV = `id,product,category,revenue,units
-1,CyberDeck Pro,Hardware,4200,35
+1,Standing Desk Lamp,Home Office,4200,35
 2,LocalVault CLI,Software,2900,145
 3,VectorCAD Kit,CAD,5400,27
 4,AudioDSP Pack,Media,1850,92
@@ -170,7 +170,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
       <div className="terminal-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <label className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer">
-            <span>OPEN_CSV</span>
+            <span>Open CSV</span>
             <input
               type="file"
               accept=".csv,.tsv,.txt"
@@ -193,7 +193,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            TRIM_CLEAN
+            Trim &amp; clean
           </button>
           <button
             type="button"
@@ -209,7 +209,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            DEDUPE_ROWS
+            Remove duplicates
           </button>
           <button
             type="button"
@@ -226,7 +226,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            SPLIT_COL[{colA}]
+            Split col {colA}
           </button>
           <button
             type="button"
@@ -242,7 +242,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            MERGE_COLS[{colA}+{colB}]
+            Merge cols {colA}+{colB}
           </button>
           <input value={splitSep} onChange={(e) => setSplitSep(e.target.value)} title="Split/Merge separator" className="terminal-input w-12 px-1.5 py-1 rounded text-center" />
           <select value={colA} onChange={(e) => setColA(Number(e.target.value))} className="terminal-input px-1.5 py-1 rounded">
@@ -254,14 +254,14 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span>IN_DELIM:</span>
+          <span>Input delimiter:</span>
           <select value={delimiter} onChange={(e) => setDelimiter(e.target.value)} className="terminal-input px-2 py-1 rounded">
             <option value=",">Comma (,)</option>
             <option value=";">Semicolon (;)</option>
             <option value={'\t'}>Tab (\t)</option>
             <option value="|">Pipe (|)</option>
           </select>
-          <span>OUT_DELIM:</span>
+          <span>Output delimiter:</span>
           <select value={outDelimiter} onChange={(e) => setOutDelimiter(e.target.value)} className="terminal-input px-2 py-1 rounded">
             <option value=",">Comma (,)</option>
             <option value=";">Semicolon (;)</option>
@@ -316,7 +316,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
 
       <div className="terminal-panel rounded-lg overflow-hidden">
         <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
-          RAW_CSV_SOURCE ({bodyRows.length} rows × {headers.length} cols)
+          Raw CSV ({bodyRows.length} rows × {headers.length} cols)
         </div>
         <textarea rows={6} value={raw} onChange={(e) => setRaw(e.target.value)} className="terminal-input w-full p-3 font-mono text-xs border-0" />
       </div>
@@ -356,9 +356,9 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
         </div>
       )}
 
-      {view === 'analyze' && <CodeBlock title="CSV_PROFILER_REPORT" value={analysisReport} filename="csv-profile.txt" />}
-      {view === 'json' && <CodeBlock title="JSON_OUTPUT" value={jsonOutput} filename="data.json" />}
-      {view === 'sql' && <CodeBlock title="SQL_INSERTS" value={sqlOutput} filename="inserts.sql" />}
+      {view === 'analyze' && <CodeBlock title="CSV summary" value={analysisReport} filename="csv-profile.txt" />}
+      {view === 'json' && <CodeBlock title="JSON output" value={jsonOutput} filename="data.json" />}
+      {view === 'sql' && <CodeBlock title="SQL inserts" value={sqlOutput} filename="inserts.sql" />}
 
       {view === 'chart' && (
         <div className="terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
@@ -388,7 +388,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
               }}
               className="terminal-btn-primary ml-auto px-3 py-1 rounded cursor-pointer"
             >
-              EXPORT_SVG
+              Export SVG
             </button>
           </div>
 

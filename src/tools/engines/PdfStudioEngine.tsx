@@ -666,7 +666,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
           className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-          <span>GENERATE_SAMPLE_PDF</span>
+          <span>Try sample PDF</span>
         </button>
       </DropFileArea>
 
@@ -737,7 +737,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
 
           <div className="lg:col-span-4 terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
             <div>
-              <label className="block text-[11px] text-[var(--text-secondary)] mb-1">VECTOR_STAMP_MODE</label>
+              <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Stamp type</label>
               <select
                 value={stampMode}
                 onChange={(e) => setStampMode(e.target.value as typeof stampMode)}
@@ -788,7 +788,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
                   className="terminal-btn-secondary flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded cursor-pointer"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  <span>UNDO_BOX</span>
+                  <span>Undo box</span>
                 </button>
                 <button
                   type="button"
@@ -946,7 +946,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
             </div>
             <div className="flex items-center gap-2">
               <label className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">
-                <span>COMPARE_2ND_PDF</span>
+                <span>Compare 2nd PDF</span>
                 <input
                   type="file"
                   accept=".pdf"
@@ -987,7 +987,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
             )}
           </div>
 
-          <CodeBlock title="PDF_STRUCTURE_METADATA_&_FONT_REPORT" value={inspectReport} filename={`${stripExt(pdfName)}-inspect.txt`} />
+          <CodeBlock title="PDF metadata & font report" value={inspectReport} filename={`${stripExt(pdfName)}-inspect.txt`} />
         </div>
       )}
 
@@ -996,7 +996,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
         <div className="terminal-panel rounded-lg p-4 space-y-4 font-mono text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <label className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">
-              <span>SELECT_IMAGES_FOR_PDF</span>
+              <span>Select images</span>
               <input
                 type="file"
                 accept="image/*"
@@ -1011,7 +1011,7 @@ export function PdfStudioEngine({ mode }: { mode: string }) {
             {sourceImages.length > 0 && (
               <button type="button" onClick={() => void generatePdfFromImages()} className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer">
                 <Download className="w-3.5 h-3.5" />
-                <span>BUILD_IMAGES_PDF ({sourceImages.length})</span>
+                <span>Create PDF ({sourceImages.length})</span>
               </button>
             )}
           </div>

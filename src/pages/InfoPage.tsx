@@ -18,11 +18,11 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
     return (
       <div className="max-w-4xl space-y-5">
         <div className="terminal-panel rounded-lg p-6 space-y-3">
-          <div className="inline-flex items-center gap-2 font-mono text-xs text-[var(--accent-emerald)]">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--accent-emerald)]">
             <ShieldCheck className="w-4 h-4" />
-            <span>PRIVACY_CENTER // ZERO_UPLOAD_SPEC</span>
+            <span>Privacy</span>
           </div>
-          <h1 className="text-2xl font-bold">Privacy Architecture</h1>
+          <h1 className="text-2xl font-bold">How your files are handled</h1>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
             anything2anything processes all files, PDFs, images, CAD drawings, audio waveforms, cryptographic keys, and datasets strictly inside your local browser memory.
           </p>
@@ -55,12 +55,12 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
     return (
       <div className="max-w-4xl space-y-5">
         <div className="terminal-panel rounded-lg p-6 space-y-4">
-          <div className="flex items-center gap-2 font-mono text-xs text-[var(--accent-emerald)]">
+          <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent-emerald)]">
             <Mail className="w-4 h-4" />
-            <span>SUPPORT_&_FEEDBACK_INBOX (LOCAL_TICKET_LOG)</span>
+            <span>Saved locally on this device</span>
           </div>
-          <h1 className="text-2xl font-bold">Contact &amp; Tool Requests</h1>
-          <div className="flex flex-wrap gap-2 font-mono text-xs">
+          <h1 className="text-2xl font-bold">Contact &amp; tool requests</h1>
+          <div className="flex flex-wrap gap-2 text-xs font-medium">
             {['Report a bug', 'Request a tool', 'Say hello'].map((t) => (
               <button
                 key={t}
@@ -78,7 +78,7 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
           </div>
 
           <form
-            className="space-y-3 font-mono text-xs"
+            className="space-y-3 text-xs"
             onSubmit={(e) => {
               e.preventDefault();
               if (!subject.trim() || !message.trim()) return;
@@ -99,15 +99,15 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
             <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="terminal-input w-full px-3 py-2 rounded" required />
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (optional)" className="terminal-input w-full px-3 py-2 rounded" />
             <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Describe the tool, bug, or feature..." className="terminal-input w-full p-3 rounded" required />
-            <button type="submit" className="terminal-btn-primary px-4 py-2 rounded cursor-pointer">
-              SAVE_MESSAGE
+            <button type="submit" className="terminal-btn-primary px-4 py-2 rounded-md cursor-pointer">
+              Save note
             </button>
           </form>
         </div>
 
         {tickets.length > 0 && (
-          <div className="terminal-panel rounded-lg p-5 space-y-3 font-mono text-xs">
-            <div className="text-[var(--accent-amber)]">YOUR_MESSAGES ({tickets.length})</div>
+          <div className="terminal-panel rounded-xl p-5 space-y-3 text-xs">
+            <div className="font-semibold text-[var(--text-primary)]">Your saved notes ({tickets.length})</div>
             <div className="divide-y divide-[var(--border-subtle)]">
               {tickets.map((t) => (
                 <div key={t.id} className="py-2.5 space-y-1">
@@ -129,8 +129,8 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
   return (
     <div className="max-w-4xl space-y-5">
       <div className="terminal-panel rounded-lg p-6 space-y-4">
-        <div className="font-mono text-xs text-[var(--accent-emerald)]">
-          {doc.section.toUpperCase()} // {doc.readTime}
+        <div className="text-xs font-medium text-[var(--accent-emerald)] capitalize">
+          {doc.section} · {doc.readTime}
         </div>
         <h1 className="text-2xl font-bold">{doc.title}</h1>
         <p className="text-sm text-[var(--text-secondary)]">{doc.subtitle}</p>
@@ -149,12 +149,12 @@ export function InfoPage({ pageKind }: { pageKind: 'privacy' | 'terms' | 'contac
             </section>
           ))}
         </div>
-        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 font-mono text-xs">
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 text-xs font-medium">
           {doc.relatedSlugs.map((rs) => {
             const tool = TOOL_BY_SLUG[rs];
             return tool ? (
-              <Link key={rs} to={`/tools/${rs}`} className="terminal-btn-secondary px-3 py-1.5 rounded">
-                OPEN {tool.title} →
+              <Link key={rs} to={`/tools/${rs}`} className="terminal-btn-secondary px-3 py-1.5 rounded-md">
+                Open {tool.title} →
               </Link>
             ) : null;
           })}

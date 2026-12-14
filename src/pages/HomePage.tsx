@@ -40,52 +40,52 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
-      {/* Cyber Terminal Hero Banner */}
-      <section className="terminal-panel rounded-lg p-5 sm:p-7 relative overflow-hidden">
+      {/* Hero Banner */}
+      <section className="terminal-panel rounded-xl p-6 sm:p-8 relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded font-mono text-[11px] bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)]">
+          <div className="space-y-3.5 max-w-3xl">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border border-[var(--accent-emerald)]/25">
               <Terminal className="w-3.5 h-3.5" />
-              <span>ANYTHING2ANYTHING // {TOOL_CATALOG.length}+ BROWSER-LOCAL TOOLS</span>
+              <span>{TOOL_CATALOG.length} free browser tools · No sign-up</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-              Convert, Edit, Inspect &amp; Generate —{' '}
-              <span className="text-[var(--accent-emerald-bright)]">Zero Bytes Uploaded.</span>
+              Convert, edit, and check your files{' '}
+              <span className="text-[var(--accent-emerald)]">without uploading them.</span>
             </h1>
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Every PDF merge, image compression, DXF CAD viewer, audio DSP transform, JWT check, invoice PDF, and AES-256 encryption executes strictly inside your browser tab via Canvas, Web Crypto, Web Audio, and local engines.
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+              Edit images, merge PDFs, inspect DXF drawings, format JSON and CSV, make invoices, generate QR codes, or trim audio right in your browser tab.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="terminal-btn-primary inline-flex items-center gap-2 px-4 py-2 rounded font-mono text-xs cursor-pointer"
+                className="terminal-btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm cursor-pointer"
               >
-                <span>$ LAUNCH_COMMAND_PALETTE (Ctrl+K)</span>
+                <span>Search tools (Ctrl+K)</span>
               </button>
               <Link
                 to="/tools"
-                className="terminal-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 rounded font-mono text-xs"
+                className="terminal-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium"
               >
-                <span>BROWSE_DIRECTORY</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>Browse all tools</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
 
-          {/* Live Runtime Telemetry Matrix */}
-          <div className="grid grid-cols-2 gap-2.5 shrink-0 font-mono text-xs min-w-[260px]">
+          {/* Quick Stats */}
+          <div className="grid grid-cols-2 gap-2.5 shrink-0 text-xs min-w-[260px]">
             {[
-              ['UNIQUE_TOOLS', `${TOOL_CATALOG.length}+`, 'emerald'],
-              ['CATEGORIES', '12', 'amber'],
-              ['SERVER_UPLOADS', '0 BYTES', 'emerald'],
-              ['ACCOUNTS_NEEDED', 'NONE', 'emerald'],
+              ['Tools', `${TOOL_CATALOG.length}`, 'emerald'],
+              ['Categories', '12', 'amber'],
+              ['Uploads', 'None', 'emerald'],
+              ['Account needed', 'No', 'emerald'],
             ].map(([k, v, tone]) => (
-              <div key={k} className="terminal-elevated rounded-md p-3">
-                <div className="text-[10px] text-[var(--text-muted)]">{k}</div>
+              <div key={k} className="terminal-elevated rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">{k}</div>
                 <div
                   className={`text-lg font-bold mt-0.5 ${
-                    tone === 'amber' ? 'text-[var(--accent-amber)]' : 'text-[var(--accent-emerald-bright)]'
+                    tone === 'amber' ? 'text-[var(--accent-amber)]' : 'text-[var(--accent-emerald)]'
                   }`}
                 >
                   {v}
@@ -102,10 +102,10 @@ export function HomePage() {
       {/* Pinned Favorites (if any) */}
       {favTools.length > 0 && (
         <section className="space-y-3">
-          <div className="flex items-center justify-between font-mono text-xs">
-            <span className="text-[var(--accent-amber)]">// PINNED_FAVORITES</span>
-            <Link to="/favorites" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">
-              VIEW ALL ({favorites.length}) →
+          <div className="flex items-center justify-between text-sm">
+            <h2 className="font-semibold text-[var(--text-primary)]">Favorites</h2>
+            <Link to="/favorites" className="text-xs font-medium text-[var(--accent-emerald)] hover:underline">
+              View all ({favorites.length}) →
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -119,10 +119,10 @@ export function HomePage() {
       {/* Recently Used (if any) */}
       {recentTools.length > 0 && (
         <section className="space-y-3">
-          <div className="flex items-center justify-between font-mono text-xs">
-            <span className="text-[var(--accent-emerald)]">// RECENTLY_EXECUTED</span>
-            <Link to="/recent" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">
-              HISTORY ({recent.length}) →
+          <div className="flex items-center justify-between text-sm">
+            <h2 className="font-semibold text-[var(--text-primary)]">Recently used</h2>
+            <Link to="/recent" className="text-xs font-medium text-[var(--accent-emerald)] hover:underline">
+              View history ({recent.length}) →
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -133,12 +133,12 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Quick Launch Workbenches */}
+      {/* Popular Tools */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between font-mono text-xs">
-          <span className="text-[var(--accent-emerald)]">// FLAGSHIP_WORKBENCHES</span>
-          <Link to="/tools" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">
-            ALL {TOOL_CATALOG.length} TOOLS →
+        <div className="flex items-center justify-between text-sm">
+          <h2 className="font-semibold text-[var(--text-primary)]">Popular tools</h2>
+          <Link to="/tools" className="text-xs font-medium text-[var(--accent-emerald)] hover:underline">
+            All {TOOL_CATALOG.length} tools →
           </Link>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -148,43 +148,43 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 12 Category Command Grid */}
+      {/* 12 Categories */}
       <section className="space-y-3">
-        <div className="font-mono text-xs text-[var(--text-secondary)]">
-          // 12_TOOL_CATEGORIES
-        </div>
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          Browse by category
+        </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {CATEGORIES.map((cat) => (
             <Link
               key={cat.id}
               to={`/${cat.id}`}
-              className="terminal-panel rounded-lg p-4 hover:border-[var(--accent-emerald)] transition group flex flex-col justify-between gap-3"
+              className="terminal-panel rounded-xl p-4 hover:border-[var(--accent-emerald)] transition group flex flex-col justify-between gap-3"
             >
               <div>
-                <div className="flex items-center justify-between font-mono text-xs mb-2">
+                <div className="flex items-center justify-between text-xs mb-2">
                   <span
-                    className="px-2 py-0.5 rounded border font-bold"
+                    className="px-2 py-0.5 rounded-md border font-semibold"
                     style={{
-                      borderColor: `${cat.accentHex}66`,
+                      borderColor: `${cat.accentHex}33`,
                       color: cat.accentHex,
-                      backgroundColor: `${cat.accentHex}16`,
+                      backgroundColor: `${cat.accentHex}12`,
                     }}
                   >
-                    [{cat.code}]
+                    {cat.code}
                   </span>
                   <span className="text-[var(--text-muted)]">{COUNTS[cat.id]} tools</span>
                 </div>
-                <h2 className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-emerald-bright)] transition">
+                <h3 className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-emerald)] transition">
                   {cat.name}
-                </h2>
+                </h3>
                 <p className="mt-1 text-xs text-[var(--text-secondary)] leading-relaxed">
                   {cat.shortDesc}
                 </p>
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
-                <span>/{cat.id}</span>
-                <span className="text-[var(--accent-emerald)] group-hover:translate-x-0.5 transition-transform">
-                  OPEN →
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+                <span>Browse {cat.name.toLowerCase()}</span>
+                <span className="font-medium text-[var(--accent-emerald)] group-hover:translate-x-0.5 transition-transform">
+                  Open →
                 </span>
               </div>
             </Link>
@@ -192,43 +192,43 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Sensitive Workflows Highlights */}
+      {/* Highlights */}
       <section className="grid grid-cols-1 md:grid-cols-4 gap-3">
         {[
-          { icon: Lock, title: 'Zero-Upload Guarantee', body: 'NDA contracts, invoices, private keys & raw photos stay strictly in your RAM.' },
-          { icon: Cpu, title: 'Native Web APIs', body: 'Hardware-accelerated Canvas, Web Crypto AES-256-GCM, Web Audio DSP & PDF.js.' },
-          { icon: HardDrive, title: 'Local Storage Transparency', body: 'Inspect exact IndexedDB/localStorage bytes or wipe local history in one click.' },
-          { icon: Zap, title: 'Keyboard-First Launcher', body: 'Press Ctrl+K or / anywhere to jump instantly between 550+ local utilities.' },
+          { icon: Lock, title: 'Stays on your device', body: 'Contracts, invoices, keys, and photos stay in your browser memory — nothing is uploaded.' },
+          { icon: Cpu, title: 'Fast & built-in', body: 'Uses standard browser APIs for Canvas, crypto, audio processing, and PDF editing.' },
+          { icon: HardDrive, title: 'Transparent storage', body: 'See what is saved in your browser or clear all local data anytime in Settings.' },
+          { icon: Zap, title: 'Quick search', body: 'Press Ctrl+K or / anywhere to jump straight to any of the 551 tools.' },
         ].map(({ icon: Icon, title, body }) => (
-          <div key={title} className="terminal-panel rounded-lg p-4 space-y-2">
-            <div className="inline-flex p-2 rounded bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)]">
+          <div key={title} className="terminal-panel rounded-xl p-4 space-y-2">
+            <div className="inline-flex p-2 rounded-lg bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald)]">
               <Icon className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{body}</p>
           </div>
         ))}
       </section>
 
       {/* Guides & Comparisons Strip */}
-      <section className="terminal-panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
-        <div className="flex items-center gap-2 text-[var(--accent-emerald)]">
-          <ShieldCheck className="w-4 h-4" />
-          <span>WORKFLOW_GUIDES_&_COMPARISONS:</span>
+      <section className="terminal-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+          <ShieldCheck className="w-4 h-4 text-[var(--accent-emerald)]" />
+          <span>Guides &amp; comparisons:</span>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Link to="/compare/local-vs-cloud-tools" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Local vs Cloud</Link>
-          <Link to="/guides/merge-and-compress-pdf" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Merge &amp; Compress PDF</Link>
+        <div className="flex flex-wrap gap-3 font-medium">
+          <Link to="/compare/local-vs-cloud-tools" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Local vs cloud</Link>
+          <Link to="/guides/merge-and-compress-pdf" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Merge &amp; compress PDF</Link>
           <Link to="/guides/resize-images-to-webp" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Resize to WebP</Link>
-          <Link to="/guides/iphone-safari-offline" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Offline / Mobile Guide</Link>
-          <Link to="/alternatives/ilovepdf-alternative" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Zero-Upload PDF Alternative</Link>
+          <Link to="/guides/iphone-safari-offline" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Offline &amp; mobile</Link>
+          <Link to="/alternatives/ilovepdf-alternative" className="text-[var(--text-secondary)] hover:text-[var(--accent-emerald)]">Private PDF alternative</Link>
         </div>
       </section>
 
       {/* FAQ Accordion */}
-      <section className="terminal-panel rounded-lg p-5 space-y-3">
-        <h2 className="font-mono text-xs uppercase tracking-wider text-[var(--accent-amber)]">
-          // FREQUENTLY_ASKED_QUESTIONS
+      <section className="terminal-panel rounded-xl p-5 space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          Frequently asked questions
         </h2>
         <div className="divide-y divide-[var(--border-subtle)]">
           {HOME_FAQS.map((faq, idx) => {

@@ -301,7 +301,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
       <div className="terminal-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <label className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer">
-            <span>OPEN_FILE</span>
+            <span>Open file</span>
             <input
               type="file"
               accept=".json,.jsonl,.yaml,.yml,.txt"
@@ -460,7 +460,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
           {tab === 'yaml' && (
             <div className="terminal-panel rounded-lg p-3 space-y-2 font-mono text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-[var(--text-secondary)]">PASTE_YAML_TO_CONVERT_TO_JSON:</span>
+                <span className="text-[var(--text-secondary)]">Paste YAML to convert to JSON:</span>
                 <button
                   type="button"
                   onClick={() => {

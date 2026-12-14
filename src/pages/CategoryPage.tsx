@@ -36,32 +36,32 @@ export function CategoryPage({ categoryId }: { categoryId: CategoryId }) {
   return (
     <div className="space-y-6">
       {/* Category Header */}
-      <div className="terminal-panel rounded-lg p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-2 font-mono text-xs">
+      <div className="terminal-panel rounded-xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-2 text-xs">
           <div className="flex items-center gap-2">
             <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--accent-emerald)]">
-              ~
+              Home
             </Link>
             <span className="text-[var(--text-muted)]">/</span>
-            <span style={{ color: cat.accentHex }}>[{cat.code}] {cat.name.toUpperCase()}</span>
+            <span className="font-medium" style={{ color: cat.accentHex }}>{cat.name}</span>
           </div>
-          <span className="text-[var(--accent-emerald)]">{allTools.length} LOCAL TOOLS</span>
+          <span className="font-medium text-[var(--accent-emerald)]">{allTools.length} tools</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">{cat.name} Workbench</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">{cat.name} tools</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">{cat.shortDesc}</p>
 
         {/* Subcategory Chips */}
-        <div className="mt-4 flex flex-wrap gap-1.5 font-mono text-[11px]">
+        <div className="mt-4 flex flex-wrap gap-1.5 text-xs">
           <button
             type="button"
             onClick={() => setSubFilter('ALL')}
-            className={`px-2.5 py-1 rounded border cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md border cursor-pointer font-medium ${
               subFilter === 'ALL'
-                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
-                : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
+                : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            ALL ({allTools.length})
+            All ({allTools.length})
           </button>
           {cat.subcategories.map((sub) => {
             const count = allTools.filter((t) => t.subcategory === sub).length;
@@ -71,10 +71,10 @@ export function CategoryPage({ categoryId }: { categoryId: CategoryId }) {
                 key={sub}
                 type="button"
                 onClick={() => setSubFilter(sub)}
-                className={`px-2.5 py-1 rounded border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md border cursor-pointer font-medium ${
                   subFilter === sub
-                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
-                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                    ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
+                    : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
                 }`}
               >
                 {sub} ({count})
@@ -85,28 +85,28 @@ export function CategoryPage({ categoryId }: { categoryId: CategoryId }) {
       </div>
 
       {/* Filter & Sort Controls */}
-      <div className="terminal-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+      <div className="terminal-panel rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="relative flex-1 min-w-56">
           <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder={`Filter ${cat.name.toLowerCase()} tools...`}
-            className="terminal-input w-full pl-9 pr-3 py-1.5 rounded"
+            placeholder={`Search ${cat.name.toLowerCase()} tools...`}
+            className="terminal-input w-full pl-9 pr-3 py-1.5 rounded-md"
           />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 font-medium">
           <button
             type="button"
             onClick={() => setSortMode('recommended')}
-            className={`px-2.5 py-1.5 rounded border cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-md border cursor-pointer ${
               sortMode === 'recommended'
-                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]'
+                ? 'bg-[var(--accent-emerald-dim)] text-[var(--accent-emerald-bright)] border-[var(--accent-emerald)]/40'
                 : 'terminal-btn-secondary'
             }`}
           >
-            RECOMMENDED
+            Recommended
           </button>
           <button
             type="button"

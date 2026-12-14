@@ -38,8 +38,8 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 function resolveSystemTheme(): 'dark' | 'light' {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  if (typeof window === 'undefined' || !window.matchMedia) return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -130,7 +130,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setFavorites([]);
     setRecent([]);
     setActiveHandoffPreview(null);
-    setThemeState('dark');
+    setThemeState('light');
     setDensityState('compact');
   }, []);
 

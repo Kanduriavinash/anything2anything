@@ -129,7 +129,7 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="terminal-panel rounded-lg p-4 space-y-2">
-                <div className="text-[var(--accent-emerald)]">MATCH_HIGHLIGHTS ({regexEval.matches.length})</div>
+                <div className="text-[var(--accent-emerald)]">Matches ({regexEval.matches.length})</div>
                 <div className="p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)] whitespace-pre-wrap leading-relaxed">
                   {highlightedParts.map((part, i) =>
                     part.hit ? (
@@ -160,18 +160,18 @@ export function RegexDiffEngine({ mode }: { mode: string }) {
         <div className="space-y-4 font-mono text-xs">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="terminal-panel rounded-lg overflow-hidden">
-              <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">ORIGINAL_A</div>
+              <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">Original</div>
               <textarea rows={8} value={leftText} onChange={(e) => setLeftText(e.target.value)} className="terminal-input w-full p-3 border-0" />
             </div>
             <div className="terminal-panel rounded-lg overflow-hidden">
-              <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">MODIFIED_B</div>
+              <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">Modified</div>
               <textarea rows={8} value={rightText} onChange={(e) => setRightText(e.target.value)} className="terminal-input w-full p-3 border-0" />
             </div>
           </div>
 
           <div className="terminal-panel rounded-lg overflow-hidden">
             <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] flex justify-between">
-              <span>UNIFIED_DIFF</span>
+              <span>Unified diff</span>
               <span>
                 <span className="text-[var(--accent-emerald)]">+{diffRows.filter((r) => r.type === 'add').length}</span>{' '}
                 <span className="text-[var(--accent-danger)]">-{diffRows.filter((r) => r.type === 'del').length}</span>

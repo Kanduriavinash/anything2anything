@@ -625,9 +625,9 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
 
   const loadSampleImage = async () => {
     const specs = [
-      { name: 'a2a-frame-1.png', bg1: '#070a0e', bg2: '#10b981', text: 'A2A // FRAME 01' },
-      { name: 'a2a-frame-2.png', bg1: '#0b1017', bg2: '#f59e0b', text: 'A2A // FRAME 02' },
-      { name: 'a2a-frame-3.png', bg1: '#091926', bg2: '#06b6d4', text: 'A2A // FRAME 03' },
+      { name: 'a2a-frame-1.png', bg1: '#070a0e', bg2: '#10b981', text: 'FRAME 01' },
+      { name: 'a2a-frame-2.png', bg1: '#0b1017', bg2: '#f59e0b', text: 'FRAME 02' },
+      { name: 'a2a-frame-3.png', bg1: '#091926', bg2: '#06b6d4', text: 'FRAME 03' },
     ];
     const generated: File[] = [];
     for (const s of specs) {
@@ -702,7 +702,7 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>LOAD_SAMPLE</span>
+            <span>Load sample</span>
           </button>
         </DropFileArea>
       )}
@@ -724,7 +724,7 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
               <option value="laptop">Laptop Chassis</option>
             </select>
             <select value={bgPreset} onChange={(e) => setBgPreset(e.target.value)} className="terminal-input px-2.5 py-1.5 rounded">
-              <option value="emerald">Cyber Emerald</option>
+              <option value="emerald">Emerald</option>
               <option value="amber">Amber Terminal</option>
               <option value="indigo">Deep Indigo</option>
             </select>
@@ -859,15 +859,15 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
         </div>
       )}
 
-      {tab === 'base64' && <CodeBlock title="IMAGE_DATA_URI" value={base64Out} filename="image-base64.txt" />}
+      {tab === 'base64' && <CodeBlock title="Data URI" value={base64Out} filename="image-base64.txt" />}
 
       {tab === 'ascii' && (
         <div className="space-y-3">
           <div className="terminal-panel rounded-lg p-3 flex items-center gap-3 font-mono text-xs">
-            <span>WIDTH_COLS: {asciiWidth}</span>
+            <span>Width (chars): {asciiWidth}</span>
             <input type="range" min={30} max={140} value={asciiWidth} onChange={(e) => setAsciiWidth(Number(e.target.value))} className="flex-1 accent-[var(--accent-emerald)]" />
           </div>
-          <CodeBlock title="ASCII_ART" value={asciiOut} filename="ascii-art.txt" />
+          <CodeBlock title="ASCII art" value={asciiOut} filename="ascii-art.txt" />
         </div>
       )}
 
@@ -914,7 +914,7 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
               className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>STRIP_EXIF_&_DOWNLOAD_CLEAN</span>
+              <span>Remove metadata &amp; download</span>
             </button>
           )}
         </div>
@@ -976,7 +976,7 @@ export function ImageSuiteEngine({ mode }: { mode: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => void startWebcam()} className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer">
               <Camera className="w-3.5 h-3.5" />
-              <span>START_CAMERA</span>
+              <span>Start camera</span>
             </button>
             <button type="button" disabled={!camStream} onClick={snapWebcam} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">
               CAPTURE_PNG

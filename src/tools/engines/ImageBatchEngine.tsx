@@ -94,7 +94,7 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
 
   const loadSampleImages = async () => {
     const samples: Array<{ name: string; bg1: string; bg2: string; label: string; w: number; h: number }> = [
-      { name: 'sample-cyber-card.png', bg1: '#061210', bg2: '#10b981', label: 'A2A // CYBER CARD', w: 1200, h: 800 },
+      { name: 'sample-card.png', bg1: '#061210', bg2: '#10b981', label: 'SAMPLE CARD', w: 1200, h: 800 },
       { name: 'sample-amber-grid.png', bg1: '#140f06', bg2: '#f59e0b', label: 'TELEMETRY SNAPSHOT', w: 960, h: 960 },
     ];
     const generated: File[] = [];
@@ -273,7 +273,7 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
           className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-          <span>LOAD_SAMPLES</span>
+          <span>Load samples</span>
         </button>
         {sources.length > 0 && (
           <button
@@ -486,7 +486,7 @@ export function ImageBatchEngine({ mode }: { mode: string }) {
                 className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${processing ? 'animate-spin' : ''}`} />
-                <span>RE_RUN</span>
+                <span>Run again</span>
               </button>
               <button
                 type="button"

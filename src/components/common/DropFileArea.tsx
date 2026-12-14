@@ -17,7 +17,7 @@ export function DropFileArea({
   accept,
   multiple = false,
   label = 'Drop file(s) here or click to browse',
-  sublabel = '100% browser-local execution · Zero uploads',
+  sublabel = 'Processed in your browser · Nothing is uploaded',
   onFiles,
   consumeHandoff = true,
   children,
@@ -86,14 +86,14 @@ export function DropFileArea({
           <Upload className="w-5 h-5 text-[var(--accent-emerald)]" />
         </div>
         <div className="text-sm font-medium text-[var(--text-primary)]">{label}</div>
-        <div className="font-mono text-[11px] text-[var(--text-muted)]">{sublabel}</div>
+        <div className="text-xs text-[var(--text-muted)]">{sublabel}</div>
         <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="terminal-btn-primary px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
+            className="terminal-btn-primary px-3.5 py-1.5 rounded-md text-xs cursor-pointer"
           >
-            BROWSE_FILES
+            Choose files
           </button>
           {children}
         </div>

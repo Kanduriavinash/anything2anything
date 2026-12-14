@@ -82,9 +82,9 @@ export function searchTools(query: string, limit = 24): ToolDefinition[] {
 export function getDefaultSteps(tool: ToolDefinition): string[] {
   if (tool.steps && tool.steps.length > 0) return tool.steps;
   return [
-    `Drop or paste your input into ${tool.title} (or load the built-in sample).`,
-    'Adjust formatting, conversion, or processing parameters in the Cyber Terminal workbench.',
-    'Inspect the live preview and telemetry readout, then copy or download the output locally.',
+    `Drop or paste your input into ${tool.title} (or load a sample).`,
+    'Adjust the settings until the preview looks right.',
+    'Copy or download the result directly to your device.',
   ];
 }
 
@@ -92,12 +92,12 @@ export function getDefaultFaqs(tool: ToolDefinition) {
   if (tool.faqs && tool.faqs.length > 0) return tool.faqs;
   return [
     {
-      q: `Does ${tool.title} upload anything to a server?`,
-      a: `No. ${tool.title} executes 100% inside your browser tab using local Web APIs and bundled processing engines. Zero file bytes leave your device.`,
+      q: `Does ${tool.title} upload my files anywhere?`,
+      a: `No. ${tool.title} runs right inside your browser tab, so nothing leaves your device.`,
     },
     {
-      q: 'Can I pass a file straight from the homepage Drop Zone?',
-      a: 'Yes. Files dropped on the homepage are staged temporarily in IndexedDB and automatically loaded when you open any compatible tool.',
+      q: 'Can I drop a file on the home page first?',
+      a: 'Yes. Files dropped on the home page stay temporarily in your browser and load automatically when you open a matching tool.',
     },
   ];
 }

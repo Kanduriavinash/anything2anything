@@ -77,7 +77,7 @@ const MORSE_MAP: Record<string, string> = {
 
 export function DeveloperCryptoEngine({ mode }: { mode: string }) {
   const [tab, setTab] = useState<DevCryptoTab>(() => resolveCryptoTab(mode));
-  const [textInput, setTextInput] = useState('anything2anything // local workbench');
+  const [textInput, setTextInput] = useState('anything2anything local text sample');
 
   // JWT
   const [jwtToken, setJwtToken] = useState(SAMPLE_JWT);
@@ -381,13 +381,13 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
       {tab === 'jwt' && (
         <div className="space-y-4 font-mono text-xs">
           <div className="terminal-panel rounded-lg p-4 space-y-3">
-            <label className="block text-[11px] text-[var(--text-secondary)]">JWT_TOKEN</label>
+            <label className="block text-[11px] text-[var(--text-secondary)]">JWT token</label>
             <textarea rows={3} value={jwtToken} onChange={(e) => { setJwtToken(e.target.value); setJwtVerifyStatus('unchecked'); }} className="terminal-input w-full p-2.5 rounded break-all" />
             <div className="flex flex-wrap items-center gap-2">
               <input value={jwtSecret} onChange={(e) => setJwtSecret(e.target.value)} placeholder="HS256 secret" className="terminal-input flex-1 min-w-48 px-2.5 py-1.5 rounded" />
               <button type="button" onClick={() => void verifyJwtHs256()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>VERIFY_HS256</span>
+                <span>Verify HS256</span>
               </button>
               {jwtVerifyStatus !== 'unchecked' && (
                 <span className={`px-2 py-1 rounded border ${jwtVerifyStatus === 'valid' ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]' : 'border-[var(--accent-danger)] text-[var(--accent-danger)]'}`}>
@@ -401,7 +401,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
             <div className="p-3 rounded border border-[var(--accent-danger)] text-[var(--accent-danger)] font-mono text-xs">{decodedJwt.error}</div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <CodeBlock title="DECODED_HEADER" value={JSON.stringify(decodedJwt.header, null, 2)} filename="jwt-header.json" />
+              <CodeBlock title="Decoded header" value={JSON.stringify(decodedJwt.header, null, 2)} filename="jwt-header.json" />
               <CodeBlock
                 title={`DECODED_PAYLOAD ${decodedJwt.exp ? (decodedJwt.expired ? '(EXPIRED)' : `(VALID UNTIL ${decodedJwt.exp.toISOString()})`) : ''}`}
                 value={JSON.stringify(decodedJwt.payload, null, 2)}
@@ -411,7 +411,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
           )}
 
           <div className="terminal-panel rounded-lg p-4 space-y-2">
-            <div className="text-[var(--accent-amber)]">SIGN_NEW_HS256_JWT</div>
+            <div className="text-[var(--accent-amber)]">Sign new HS256 JWT</div>
             <textarea rows={4} value={jwtPayloadEdit} onChange={(e) => setJwtPayloadEdit(e.target.value)} className="terminal-input w-full p-2.5 rounded" />
             <button type="button" onClick={() => void signJwtHs256()} className="terminal-btn-secondary px-3 py-1.5 rounded cursor-pointer">
               GENERATE_SIGNED_JWT
@@ -474,13 +474,13 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
               {encKind === 'morse' && encDirection === 'encode' && (
                 <button type="button" onClick={playMorseAudio} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer">
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>PLAY_MORSE</span>
+                  <span>Play Morse</span>
                 </button>
               )}
             </div>
             <textarea rows={5} value={textInput} onChange={(e) => setTextInput(e.target.value)} className="terminal-input w-full p-3 rounded" />
           </div>
-          <CodeBlock title="CONVERTED_OUTPUT" value={encoderOutput} filename="encoded.txt" />
+          <CodeBlock title="Converted output" value={encoderOutput} filename="encoded.txt" />
         </div>
       )}
 
@@ -492,8 +492,8 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
               <thead className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)]">
                 <tr>
                   <th className="px-3 py-2">CHAR</th>
-                  <th className="px-3 py-2">CODE_POINT</th>
-                  <th className="px-3 py-2">JS_ESCAPE</th>
+                  <th className="px-3 py-2">Code point</th>
+                  <th className="px-3 py-2">JS escape</th>
                   <th className="px-3 py-2">UTF-8_BYTES</th>
                 </tr>
               </thead>
@@ -529,7 +529,7 @@ export function DeveloperCryptoEngine({ mode }: { mode: string }) {
               <span>GENERATE</span>
             </button>
           </div>
-          <CodeBlock title="GENERATED_IDENTIFIERS" value={generatedIds.join('\n')} filename="ids.txt" />
+          <CodeBlock title="Generated IDs" value={generatedIds.join('\n')} filename="ids.txt" />
         </div>
       )}
     </div>

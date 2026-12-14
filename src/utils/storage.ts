@@ -12,7 +12,7 @@ const KEYS = {
 export function getStoredTheme(): ThemeMode {
   const raw = localStorage.getItem(KEYS.theme);
   if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
-  return 'dark';
+  return 'light';
 }
 
 export function setStoredTheme(mode: ThemeMode): void {

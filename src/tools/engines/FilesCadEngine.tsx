@@ -668,7 +668,7 @@ export function FilesCadEngine({ mode }: { mode: string }) {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>LOAD_SAMPLE_CAD</span>
+            <span>Load sample DXF</span>
           </button>
         )}
         {tab === 'zip' && (
@@ -684,13 +684,13 @@ export function FilesCadEngine({ mode }: { mode: string }) {
             className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>LOAD_SAMPLE_BUNDLE</span>
+            <span>Load sample files</span>
           </button>
         )}
         {tab === 'batch' && (
           <label className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer">
             <FolderOpen className="w-3.5 h-3.5" />
-            <span>SELECT_FOLDER</span>
+            <span>Select folder</span>
             <input
               type="file"
               webkitdirectory=""
@@ -753,7 +753,7 @@ export function FilesCadEngine({ mode }: { mode: string }) {
         </div>
       )}
 
-      {tab === 'inspect' && <CodeBlock title="FILE_FORENSICS_&_HASHES" value={inspectText} filename="file-inspect.txt" />}
+      {tab === 'inspect' && <CodeBlock title="File info & hashes" value={inspectText} filename="file-inspect.txt" />}
 
       {tab === 'hex' && (
         <div className="space-y-3">
@@ -778,14 +778,14 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               </button>
             </div>
           </div>
-          <CodeBlock title="HEX_&_ASCII_DUMP" value={hexDump} filename="hexdump.txt" />
+          <CodeBlock title="Hex & ASCII view" value={hexDump} filename="hexdump.txt" />
         </div>
       )}
 
       {tab === 'batch' && (
         <div className="space-y-4">
           <div className="terminal-panel rounded-lg p-4 space-y-3 font-mono text-xs">
-            <div className="text-[var(--accent-emerald)]">BATCH_RENAME_TO_ZIP ({files.length} files)</div>
+            <div className="text-[var(--accent-emerald)]">Batch rename &amp; download ZIP ({files.length} files)</div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input value={renamePrefix} onChange={(e) => setRenamePrefix(e.target.value)} placeholder="Prefix" className="terminal-input px-2.5 py-1.5 rounded" />
               <input value={renameFind} onChange={(e) => setRenameFind(e.target.value)} placeholder="Find text" className="terminal-input px-2.5 py-1.5 rounded" />
@@ -807,7 +807,7 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               DOWNLOAD_RENAMED_ZIP
             </button>
           </div>
-          <CodeBlock title="DUPLICATE_HASH_&_SIZE_ANALYSIS" value={dupeReport} filename="batch-audit.txt" />
+          <CodeBlock title="Duplicate check" value={dupeReport} filename="batch-audit.txt" />
         </div>
       )}
 
@@ -837,7 +837,7 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               className="terminal-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span>ENCRYPT_DROPPED_FILE</span>
+              <span>Encrypt file</span>
             </button>
             <button
               type="button"
@@ -855,12 +855,12 @@ export function FilesCadEngine({ mode }: { mode: string }) {
               className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded cursor-pointer"
             >
               <Unlock className="w-3.5 h-3.5" />
-              <span>DECRYPT_.A2AENC_FILE</span>
+              <span>Decrypt .a2aenc file</span>
             </button>
           </div>
 
           <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-            <div className="text-[var(--accent-amber)]">TEXT_AES-256-GCM_CIPHER</div>
+            <div className="text-[var(--accent-amber)]">Text encryption (AES-256-GCM)</div>
             <textarea rows={3} value={cryptoPlainText} onChange={(e) => setCryptoPlainText(e.target.value)} className="terminal-input w-full p-2.5 rounded" />
             <div className="flex gap-2">
               <button
@@ -891,7 +891,7 @@ export function FilesCadEngine({ mode }: { mode: string }) {
                 DECRYPT_BASE64_CIPHER
               </button>
             </div>
-            {cryptoResultText && <CodeBlock title="CIPHER_OUTPUT" value={cryptoResultText} filename="cipher.txt" />}
+            {cryptoResultText && <CodeBlock title="Encrypted / decrypted output" value={cryptoResultText} filename="cipher.txt" />}
           </div>
         </div>
       )}
@@ -906,13 +906,13 @@ export function FilesCadEngine({ mode }: { mode: string }) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button type="button" onClick={() => setZoom((z) => Math.min(10, z * 1.25))} className="terminal-btn-secondary p-1.5 rounded cursor-pointer" title="Zoom In"><Plus className="w-3.5 h-3.5" /></button>
                   <button type="button" onClick={() => setZoom((z) => Math.max(0.2, z / 1.25))} className="terminal-btn-secondary p-1.5 rounded cursor-pointer" title="Zoom Out"><Minus className="w-3.5 h-3.5" /></button>
-                  <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="terminal-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer"><RotateCcw className="w-3 h-3" /><span>FIT_VIEW</span></button>
+                  <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="terminal-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer"><RotateCcw className="w-3 h-3" /><span>Fit view</span></button>
                   <button type="button" onClick={() => setDxfDark((d) => !d)} className="terminal-btn-secondary px-2 py-1 rounded cursor-pointer">{dxfDark ? 'CAD_LIGHT' : 'CAD_DARK'}</button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={exportDxfSvg} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">EXPORT_SVG</button>
-                  <button type="button" onClick={() => dxfCanvasRef.current?.toBlob((b) => b && downloadBlob(b, 'cad-drawing.png'), 'image/png')} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">EXPORT_PNG</button>
-                  <button type="button" onClick={() => void exportDxfPdf()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1 rounded cursor-pointer"><Download className="w-3.5 h-3.5" /><span>EXPORT_PDF</span></button>
+                  <button type="button" onClick={exportDxfSvg} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">Export SVG</button>
+                  <button type="button" onClick={() => dxfCanvasRef.current?.toBlob((b) => b && downloadBlob(b, 'cad-drawing.png'), 'image/png')} className="terminal-btn-secondary px-2.5 py-1 rounded cursor-pointer">Export PNG</button>
+                  <button type="button" onClick={() => void exportDxfPdf()} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1 rounded cursor-pointer"><Download className="w-3.5 h-3.5" /><span>Export PDF</span></button>
                 </div>
               </div>
 

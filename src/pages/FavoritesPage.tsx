@@ -21,10 +21,10 @@ export function FavoritesPage() {
       </div>
 
       {tools.length === 0 ? (
-        <div className="terminal-panel rounded-lg p-8 text-center font-mono text-xs text-[var(--text-muted)] space-y-3">
-          <p>No pinned favorite tools yet.</p>
-          <Link to="/tools" className="terminal-btn-primary inline-block px-4 py-2 rounded">
-            BROWSE_TOOLS
+        <div className="terminal-panel rounded-xl p-8 text-center text-sm text-[var(--text-muted)] space-y-3">
+          <p>No favorite tools saved yet.</p>
+          <Link to="/tools" className="terminal-btn-primary inline-block px-4 py-2 rounded-lg text-xs">
+            Browse tools
           </Link>
         </div>
       ) : (

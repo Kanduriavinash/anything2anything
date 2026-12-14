@@ -212,7 +212,7 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
           className="terminal-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-mono text-xs cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-          <span>LOAD_2_SAMPLE_PDFS</span>
+          <span>Load 2 sample PDFs</span>
         </button>
         {docs.length > 0 && (
           <button
@@ -293,7 +293,7 @@ export function PdfMergeOrganizeEngine({ mode }: { mode: string }) {
                       checked={reverseEven}
                       onChange={(e) => setReverseEven(e.target.checked)}
                     />
-                    <span>REV_2ND</span>
+                    <span>Reverse 2nd</span>
                   </label>
                   <button
                     type="button"
