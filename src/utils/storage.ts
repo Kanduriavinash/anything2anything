@@ -1,7 +1,7 @@
 import type { ContactTicket, DensityMode, ThemeMode } from '../types/tool';
 
 const KEYS = {
-  theme: 'a2a.theme',
+  theme: 'a2a.theme.v2',
   density: 'a2a.density',
   favorites: 'a2a.favorites',
   recent: 'a2a.recent',

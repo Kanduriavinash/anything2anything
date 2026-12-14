@@ -54,8 +54,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resolvedTheme: 'dark' | 'light' = theme === 'system' ? systemPref : theme;
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: light)');
-    const handler = () => setSystemPref(mq.matches ? 'light' : 'dark');
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = () => setSystemPref(mq.matches ? 'dark' : 'light');
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, []);

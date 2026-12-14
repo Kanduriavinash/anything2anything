@@ -11,7 +11,10 @@
     />
     <script>
       try {
-        var t = localStorage.getItem('a2a.theme');
+        if (localStorage.getItem('a2a.theme') !== null) {
+          localStorage.removeItem('a2a.theme');
+        }
+        var t = localStorage.getItem('a2a.theme.v2');
         var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
         document.documentElement.classList.toggle('dark', dark);
