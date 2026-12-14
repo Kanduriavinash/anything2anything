@@ -1,6 +1,6 @@
 # anything2anything (`A2A`)
 
-> **551 Free, Zero-Upload Browser-Local Tools across 12 Categories — Built with a Cyber Terminal Workbench UI.**
+> **551 Free, Private Browser-Local Tools across 12 Categories — Light Mode Default with Dark Mode Toggle.**
 
 [![Live App](https://img.shields.io/badge/LIVE_WORKBENCH-anything2anything-10b981?style=for-the-badge)](https://anything2anything-eight.vercel.app/) [![Tools](https://img.shields.io/badge/LOCAL_TOOLS-551%2B-0b1017?style=for-the-badge)](#category-explorer) [![Categories](https://img.shields.io/badge/CATEGORIES-12-f59e0b?style=for-the-badge)](#category-explorer) [![Privacy](https://img.shields.io/badge/SERVER_UPLOADS-0_BYTES-10b981?style=for-the-badge)](#privacy-architecture)
 
@@ -32,7 +32,7 @@ On the [Home Workbench](https://anything2anything-eight.vercel.app/), dropping a
 <summary><strong>Command Launcher (<code>Ctrl+K</code> / <code>/</code>), Favorites, History &amp; Local Storage</strong></summary>
 
 - **Instant Command Palette**: Press `Ctrl+K` (Mac: `Cmd+K`) or `/` anywhere to fuzzy-search all **551 tools**, category codes (`[IMG]`, `[PDF]`, `[DEV]`), and file formats (`webp`, `dxf`, `jwt`, `totp`, `wav`) with `↑`/`↓`/`Enter` navigation.
-- **Themes & Density**: Toggle between **Cyber Dark**, **Phosphor Light**, or **System**, and switch **Compact** / **Comfortable** tile density on [Settings](https://anything2anything-eight.vercel.app/settings).
+- **Themes & Density**: Opens in **Light** mode by default with a top-bar **Dark / Light** toggle (plus **System** mode) and **Compact** / **Comfortable** spacing on [Settings](https://anything2anything-eight.vercel.app/settings).
 - **Favorites & Recent History**: Pin frequently used tools with `★` ([Favorites](https://anything2anything-eight.vercel.app/favorites)), review recent tools ([Recent](https://anything2anything-eight.vercel.app/recent)), or inspect exact `localStorage` bytes and wipe all local data anytime from Settings.
 
 </details>
@@ -1902,7 +1902,7 @@ src/
   tools/engines/         # ImageBatch, PhotoEditor, ImageCutout, ImageSuite, ImageTextEdit, PdfMergeOrganize, PdfStudio,
                          # JsonStudio, CsvStudio, DataStatsMock, DeveloperCrypto, RegexDiff, DevNetCode, TextMarkdown,
                          # DesignStudio, FilesCad, UtilitiesStudio, BusinessSocial, SecurityMedia
-  utils/                 # fileHandoff (IndexedDB + magic bytes), storage, pdfUtils, hashUtils, download
+  utils/                 # fileHandoff, storage, pdfUtils, hashUtils, download, jsonTools, csvTools, dateMath, markdownTools
 ```
 
 ```bash

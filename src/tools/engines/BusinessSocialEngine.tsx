@@ -240,17 +240,38 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
     return posts.map((p, i) => `${p}\n(${i + 1}/${posts.length})`).join('\n\n---\n\n');
   }, [socialText]);
 
+  const isBizMode = tab === 'invoice' || tab === 'biz-calc';
+  const visibleTabs: Array<[BizSocialTab, string]> = isBizMode
+    ? [
+        ['invoice', 'Invoice / Quote / PO PDF'],
+        ['biz-calc', 'Margin / ROAS / Ad Metrics'],
+      ]
+    : [
+        ['social-img', 'Social & OG Image Maker'],
+        ['social-copy', 'Thread Split & Char Limits'],
+      ];
+
+  const profit = sellPrice - cost;
+  const grossMarginText =
+    sellPrice !== 0
+      ? `${((profit / sellPrice) * 100).toFixed(2)}%`
+      : 'N/A (selling price is $0 — cannot divide by zero)';
+  const markupText =
+    cost !== 0
+      ? `${((profit / cost) * 100).toFixed(2)}%`
+      : 'N/A (cost is $0 — cannot divide by zero)';
+  const roasText =
+    adSpend > 0
+      ? `${(adRevenue / adSpend).toFixed(2)}× (${(((adRevenue - adSpend) / adSpend) * 100).toFixed(1)}% ROI)`
+      : 'N/A (ad spend is $0)';
+  const ctrText = impressions > 0 ? `${((clicks / impressions) * 100).toFixed(2)}%` : 'N/A';
+  const cpcText = clicks > 0 ? `$${(adSpend / clicks).toFixed(2)}` : 'N/A';
+  const cpmText = impressions > 0 ? `$${((adSpend / impressions) * 1000).toFixed(2)}` : 'N/A';
+
   return (
     <div className="space-y-4 font-mono text-xs">
       <div className="flex flex-wrap gap-1.5 p-2 terminal-panel rounded-lg text-[11px] no-print">
-        {(
-          [
-            ['invoice', 'Invoice / Quote / PO PDF'],
-            ['biz-calc', 'Margin / ROAS / Ad Metrics'],
-            ['social-img', 'Social & OG Image Maker'],
-            ['social-copy', 'Thread Split & Char Limits'],
-          ] as Array<[BizSocialTab, string]>
-        ).map(([id, label]) => (
+        {visibleTabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -388,9 +409,9 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
             <label className="block">COST ($): <input type="number" value={cost} onChange={(e) => setCost(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded mt-1" /></label>
             <label className="block">Selling price ($): <input type="number" value={sellPrice} onChange={(e) => setSellPrice(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded mt-1" /></label>
             <div className="terminal-elevated p-3 rounded space-y-1">
-              <div>Profit: ${(sellPrice - cost).toFixed(2)}</div>
-              <div>Gross Margin: {sellPrice ? (((sellPrice - cost) / sellPrice) * 100).toFixed(2) : 0}%</div>
-              <div>Markup: {cost ? (((sellPrice - cost) / cost) * 100).toFixed(2) : 0}%</div>
+              <div>Profit: {profit < 0 ? `-$${Math.abs(profit).toFixed(2)}` : `$${profit.toFixed(2)}`}</div>
+              <div>Gross Margin: <strong>{grossMarginText}</strong></div>
+              <div>Markup: <strong>{markupText}</strong></div>
             </div>
           </div>
 
@@ -403,8 +424,8 @@ export function BusinessSocialEngine({ mode }: { mode: string }) {
               <label>IMPRESSIONS: <input type="number" value={impressions} onChange={(e) => setImpressions(Number(e.target.value))} className="terminal-input w-full px-2 py-1 rounded" /></label>
             </div>
             <div className="terminal-elevated p-3 rounded space-y-1">
-              <div>ROAS: {(adRevenue / Math.max(1, adSpend)).toFixed(2)}× ({(((adRevenue - adSpend) / Math.max(1, adSpend)) * 100).toFixed(1)}% ROI)</div>
-              <div>CTR: {((clicks / Math.max(1, impressions)) * 100).toFixed(2)}% | CPC: ${(adSpend / Math.max(1, clicks)).toFixed(2)} | CPM: ${((adSpend / Math.max(1, impressions)) * 1000).toFixed(2)}</div>
+              <div>ROAS: {roasText}</div>
+              <div>CTR: {ctrText} | CPC: {cpcText} | CPM: {cpmText}</div>
             </div>
           </div>
         </div>

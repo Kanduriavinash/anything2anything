@@ -2,6 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { CodeBlock } from '../../components/common/CodeBlock';
+import {
+  buildMarkdownToc,
+  createSlugger,
+  extractMarkdownHeadings,
+} from '../../utils/markdownTools';
 import { useTextHandoff } from '../../utils/useToolHandoff';
 
 type TextTab = 'markdown' | 'transform' | 'extract' | 'fancy' | 'lorem';
@@ -16,16 +21,17 @@ function resolveTextTab(mode: string): TextTab {
   return 'transform';
 }
 
-const SAMPLE_MD = `# anything2anything // Markdown Studio
+const SAMPLE_MD = `# Markdown Guide
 
 Welcome to **anything2anything** — free tools that run right in your browser.
 
 ## Features
-- Zero uploads: all processing runs locally in RAM
-- Live GFM preview sanitized with DOMPurify
-- Reach out at \`support@anything2anything.local\` or visit https://anything2anything.local
+- Files stay in your browser tab
+- Live preview sanitized with DOMPurify
+- Example contact: \`hello@example.com\` · Example link: https://example.com
 
 \`\`\`ts
+# This comment inside a code block is ignored by the TOC
 const localOnly = true;
 console.log("Ready", localOnly);
 \`\`\`
@@ -107,9 +113,24 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
     return { chars, charsNoSpaces, words, lines, sentences, paragraphs, readMin };
   }, [input]);
 
+  const headings = useMemo(() => extractMarkdownHeadings(input), [input]);
+  const tocMarkdown = useMemo(() => buildMarkdownToc(headings), [headings]);
+  const minHeadingLevel = useMemo(
+    () => (headings.length > 0 ? Math.min(...headings.map((h) => h.level)) : 1),
+    [headings]
+  );
+
   const markdownHtml = useMemo(() => {
-    const rawHtml = marked.parse(input, { async: false }) as string;
-    return DOMPurify.sanitize(rawHtml);
+    const nextSlug = createSlugger();
+    const renderer = new marked.Renderer();
+    renderer.heading = function ({ tokens, depth }) {
+      const html = this.parser.parseInline(tokens);
+      const rawPlain = html.replace(/<[^>]+>/g, '');
+      const id = nextSlug(rawPlain);
+      return `<h${depth} id="${id}">${html}</h${depth}>\n`;
+    };
+    const rawHtml = marked.parse(input, { async: false, renderer }) as string;
+    return DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['id'] });
   }, [input]);
 
   const transformedOutput = useMemo(() => {
@@ -175,16 +196,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
           .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN_REDACTED]')
           .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[PHONE_REDACTED]');
       case 'md-toc':
-        return input
-          .split('\n')
-          .filter((l) => /^#{1,6}\s/.test(l))
-          .map((h) => {
-            const lvl = h.match(/^#+/)![0].length;
-            const text = h.replace(/^#+\s*/, '');
-            const anchor = text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-            return `${'  '.repeat(lvl - 1)}- [${text}](#${anchor})`;
-          })
-          .join('\n');
+        return tocMarkdown || 'No headings found.';
       case 'md-links':
         return (input.match(/\[[^\]]+\]\([^)]+\)/g) ?? []).join('\n') || 'No Markdown links found.';
       case 'html-to-md':
@@ -198,7 +210,7 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
       default:
         return input.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
     }
-  }, [input, op, findStr, replaceStr]);
+  }, [input, op, findStr, replaceStr, tocMarkdown]);
 
   const extractedOutput = useMemo(() => {
     if (op === 'extract-urls') return (input.match(/https?:\/\/[^\s)]+/g) ?? []).join('\n');
@@ -226,19 +238,19 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
 
   return (
     <div className="space-y-4 font-mono text-xs">
-      {/* Live 6-Metric Telemetry Ribbon */}
+      {/* Metrics Strip */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {[
-          ['CHARS', metrics.chars],
-          ['WORDS', metrics.words],
-          ['LINES', metrics.lines],
-          ['SENTENCES', metrics.sentences],
-          ['PARAGRAPHS', metrics.paragraphs],
-          ['READ_TIME', `${metrics.readMin}m`],
+          ['Chars', metrics.chars],
+          ['Words', metrics.words],
+          ['Lines', metrics.lines],
+          ['Sentences', metrics.sentences],
+          ['Paragraphs', metrics.paragraphs],
+          ['Read time', `${metrics.readMin}m`],
         ].map(([k, v]) => (
           <div key={String(k)} className="terminal-panel rounded p-2.5">
-            <div className="text-[10px] text-[var(--text-muted)]">{k}</div>
-            <div className="text-sm font-bold text-[var(--accent-emerald-bright)]">{v}</div>
+            <div className="text-[11px] text-[var(--text-muted)]">{k}</div>
+            <div className="text-sm font-bold text-[var(--accent-emerald)]">{v}</div>
           </div>
         ))}
       </div>
@@ -271,20 +283,63 @@ export function TextMarkdownEngine({ mode }: { mode: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="terminal-panel rounded-lg overflow-hidden">
           <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
-            INPUT_TEXT_BUFFER
+            Input text
           </div>
           <textarea rows={16} value={input} onChange={(e) => setInput(e.target.value)} className="terminal-input w-full p-3 border-0" />
         </div>
 
         {tab === 'markdown' && (
-          <div className="terminal-panel rounded-lg overflow-hidden">
-            <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--accent-emerald)]">
-              LIVE_SANITIZED_PREVIEW
+          <div className="space-y-3">
+            {(mode === 'md-toc' || headings.length > 0) && (
+              <div className="space-y-3">
+                <div className="terminal-panel rounded-lg overflow-hidden">
+                  <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold">
+                    Table of contents ({headings.length})
+                  </div>
+                  {headings.length === 0 ? (
+                    <div className="p-3 text-xs text-[var(--text-muted)]">
+                      Add Markdown headings (for example, <code># Guide</code> or <code>## Setup</code>) to generate a table of contents.
+                    </div>
+                  ) : (
+                    <nav className="p-3 space-y-1 font-sans text-xs">
+                      {headings.map((h) => (
+                        <div
+                          key={h.id}
+                          style={{ paddingLeft: `${Math.max(0, h.level - minHeadingLevel) * 16}px` }}
+                        >
+                          <a
+                            href={`#${h.id}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }}
+                            className="text-[var(--accent-emerald)] hover:underline"
+                          >
+                            {h.text}
+                          </a>
+                        </div>
+                      ))}
+                    </nav>
+                  )}
+                </div>
+                <CodeBlock
+                  title="Markdown table of contents"
+                  value={tocMarkdown || 'No headings found.'}
+                  filename="toc.md"
+                  maxHeightClass="max-h-48"
+                />
+              </div>
+            )}
+
+            <div className="terminal-panel rounded-lg overflow-hidden">
+              <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-[var(--accent-emerald)] font-semibold">
+                Preview
+              </div>
+              <div
+                className="p-4 font-sans text-sm leading-relaxed space-y-3 max-h-[420px] overflow-auto terminal-scrollbar [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_code]:bg-[var(--bg-elevated)] [&_code]:px-1 [&_code]:rounded [&_pre]:bg-[var(--bg-input)] [&_pre]:p-3 [&_pre]:rounded [&_ul]:list-disc [&_ul]:pl-5"
+                dangerouslySetInnerHTML={{ __html: markdownHtml }}
+              />
             </div>
-            <div
-              className="p-4 font-sans text-sm leading-relaxed space-y-3 max-h-[420px] overflow-auto terminal-scrollbar [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-semibold [&_code]:bg-[var(--bg-elevated)] [&_code]:px-1 [&_code]:rounded [&_pre]:bg-[var(--bg-input)] [&_pre]:p-3 [&_pre]:rounded [&_ul]:list-disc [&_ul]:pl-5"
-              dangerouslySetInnerHTML={{ __html: markdownHtml }}
-            />
           </div>
         )}
 

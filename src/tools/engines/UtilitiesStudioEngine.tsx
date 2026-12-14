@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 import { Dices, Download, Play, RotateCcw, Square } from 'lucide-react';
 import { DropFileArea } from '../../components/common/DropFileArea';
+import { computeAgeYears, computeDateDiff } from '../../utils/dateMath';
 import { downloadBlob, downloadText, loadImageFromFile } from '../../utils/download';
 
 type UtilTab = 'qr' | 'barcode' | 'calc' | 'units' | 'finance' | 'time' | 'random';
@@ -96,7 +97,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
   const [qrType, setQrType] = useState<'link' | 'wifi' | 'vcard' | 'email'>(
     mode === 'wifi-qr' ? 'wifi' : mode === 'vcard-qr' ? 'vcard' : 'link'
   );
-  const [qrLink, setQrLink] = useState('https://anything2anything.local');
+  const [qrLink, setQrLink] = useState('https://example.com');
   const [wifiSsid, setWifiSsid] = useState('MyNetwork');
   const [wifiPass, setWifiPass] = useState('SuperSecret123');
   const [vcardName, setVcardName] = useState('Alex Chen');
@@ -241,14 +242,8 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
     return { emi, totalPaid, totalInterest: totalPaid - principal, compoundTotal, bmi };
   }, [principal, annualRate, years, weightKg, heightCm]);
 
-  const dateStats = useMemo(() => {
-    const d1 = new Date(dateA);
-    const d2 = new Date(dateB);
-    const diffDays = Math.round(Math.abs(d2.getTime() - d1.getTime()) / 86400000);
-    const b = new Date(birthDate);
-    const ageY = Math.floor((Date.now() - b.getTime()) / (365.25 * 86400000));
-    return { diffDays, ageY };
-  }, [dateA, dateB, birthDate]);
+  const dateDiff = useMemo(() => computeDateDiff(dateA, dateB), [dateA, dateB]);
+  const ageYears = useMemo(() => computeAgeYears(birthDate), [birthDate]);
 
   return (
     <div className="space-y-4 font-mono text-xs">
@@ -360,7 +355,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               }}
               className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
             >
-              DOWNLOAD_SVG
+              Download SVG
             </button>
           </div>
           <div className="bg-white p-4 rounded flex justify-center">
@@ -373,7 +368,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
         <div className="terminal-panel rounded-lg p-4 space-y-3">
           <input value={calcExpr} onChange={(e) => setCalcExpr(e.target.value)} className="terminal-input w-full px-3 py-2.5 rounded text-sm" />
           <div className="flex items-center justify-between p-3 rounded bg-[var(--bg-input)] border border-[var(--border-subtle)]">
-            <span className="text-[var(--text-muted)]">RESULT:</span>
+            <span className="text-[var(--text-muted)]">Result:</span>
             <span className="text-xl font-bold text-[var(--accent-emerald-bright)]">{calcResult}</span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -515,15 +510,48 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
                 </div>
               ))}
             </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <input type="date" value={dateA} onChange={(e) => setDateA(e.target.value)} className="terminal-input px-2 py-1 rounded" />
-              <input type="date" value={dateB} onChange={(e) => setDateB(e.target.value)} className="terminal-input px-2 py-1 rounded" />
-              <span className="self-center text-[var(--accent-amber)]">{dateStats.diffDays} days</span>
+            <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+              <div className="flex flex-wrap gap-2">
+                <input type="date" value={dateA} onChange={(e) => setDateA(e.target.value)} aria-label="Start date" className="terminal-input px-2 py-1 rounded" />
+                <input type="date" value={dateB} onChange={(e) => setDateB(e.target.value)} aria-label="End date" className="terminal-input px-2 py-1 rounded" />
+              </div>
+              {dateDiff.ok ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="terminal-elevated p-2 rounded">
+                    <div className="text-[10px] text-[var(--text-muted)]">Calendar days</div>
+                    <div className="font-bold text-[var(--accent-emerald)]">{dateDiff.days} {dateDiff.days === 1 ? 'day' : 'days'}</div>
+                  </div>
+                  <div className="terminal-elevated p-2 rounded">
+                    <div className="text-[10px] text-[var(--text-muted)]">Weeks</div>
+                    <div className="font-bold text-[var(--text-primary)]">
+                      {dateDiff.weeks} {dateDiff.weeks === 1 ? 'wk' : 'wks'}
+                      {dateDiff.remainderDays > 0 ? `, ${dateDiff.remainderDays} d` : ''}
+                    </div>
+                  </div>
+                  <div className="terminal-elevated p-2 rounded">
+                    <div className="text-[10px] text-[var(--text-muted)]">Weekdays (Mon–Fri)</div>
+                    <div className="font-bold text-[var(--text-primary)]">{dateDiff.weekdays}</div>
+                  </div>
+                  <div className="terminal-elevated p-2 rounded">
+                    <div className="text-[10px] text-[var(--text-muted)]">Months</div>
+                    <div className="font-bold text-[var(--text-primary)]">
+                      {dateDiff.months} {dateDiff.months === 1 ? 'mo' : 'mos'}
+                      {dateDiff.monthRemainderDays > 0 ? `, ${dateDiff.monthRemainderDays} d` : ''}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2 rounded border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-[var(--accent-amber)]">
+                  {dateDiff.message}
+                </div>
+              )}
             </div>
-            <div className="flex gap-2 items-center">
-              <span>BIRTH:</span>
-              <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="terminal-input px-2 py-1 rounded" />
-              <span className="text-[var(--accent-emerald)]">Age: {dateStats.ageY} yrs</span>
+            <div className="flex flex-wrap gap-2 items-center pt-1">
+              <span>Birth date:</span>
+              <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} aria-label="Birth date" className="terminal-input px-2 py-1 rounded" />
+              <span className="text-[var(--accent-emerald)]">
+                {ageYears !== null ? `Age: ${ageYears} yrs` : 'Enter a valid birth date'}
+              </span>
             </div>
           </div>
         </div>
@@ -563,7 +591,7 @@ export function UtilitiesStudioEngine({ mode }: { mode: string }) {
               }}
               className="terminal-btn-primary px-3 py-1.5 rounded cursor-pointer"
             >
-              PICK_RANDOM_ITEM
+              Pick random item
             </button>
             {pickedWinner && <div className="p-2 rounded bg-[var(--accent-amber-dim)] text-[var(--accent-amber)]">WINNER: {pickedWinner}</div>}
           </div>

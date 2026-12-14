@@ -3,6 +3,12 @@ import * as yaml from 'js-yaml';
 import { ChevronDown, ChevronRight, Copy, Download, Sparkles } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
 import { copyToClipboard, downloadText } from '../../utils/download';
+import {
+  flattenObjectSafe,
+  prettyPrintJsonPreserveTokens,
+  scanJsonTokens,
+  unflattenObjectSafe,
+} from '../../utils/jsonTools';
 import { useTextHandoff } from '../../utils/useToolHandoff';
 
 type JsonTab = 'raw' | 'tree' | 'table' | 'yaml' | 'csv' | 'ts' | 'sql' | 'jsonpath' | 'schema' | 'diff';
@@ -49,31 +55,10 @@ function sortKeysDeep(val: unknown): unknown {
   return val;
 }
 
-function flattenObj(val: unknown, prefix = '', out: Record<string, unknown> = {}): Record<string, unknown> {
-  if (val && typeof val === 'object' && !Array.isArray(val)) {
-    for (const [k, v] of Object.entries(val)) {
-      const nextKey = prefix ? `${prefix}.${k}` : k;
-      if (v && typeof v === 'object' && !Array.isArray(v)) flattenObj(v, nextKey, out);
-      else out[nextKey] = v;
-    }
-  } else {
-    out[prefix || 'value'] = val;
-  }
-  return out;
-}
-
-function unflattenObj(obj: Record<string, unknown>): Record<string, unknown> {
-  const res: Record<string, unknown> = {};
-  for (const [flatKey, val] of Object.entries(obj)) {
-    const parts = flatKey.split('.');
-    let cur = res;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
-      cur = cur[parts[i]] as Record<string, unknown>;
-    }
-    cur[parts[parts.length - 1]] = val;
-  }
-  return res;
+function flattenForDisplay(val: unknown): Record<string, unknown> {
+  const res = flattenObjectSafe(val);
+  if (res.ok) return res.data;
+  return { _flattenError: res.error };
 }
 
 function jsonToTs(val: unknown, name = 'RootObject'): string {
@@ -97,7 +82,7 @@ function jsonToTs(val: unknown, name = 'RootObject'): string {
 function jsonToCsv(val: unknown): string {
   const arr = Array.isArray(val) ? val : [val];
   const objs: Array<Record<string, unknown>> = arr.map((item) =>
-    item && typeof item === 'object' ? flattenObj(item) : { value: item }
+    item && typeof item === 'object' ? flattenForDisplay(item) : { value: item }
   );
   const cols = Array.from(new Set(objs.flatMap((o) => Object.keys(o))));
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -211,6 +196,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
   const [sortKeys, setSortKeys] = useState(mode === 'sort-keys');
   const [jsonPathExpr, setJsonPathExpr] = useState('$[*].name');
   const [yamlText, setYamlText] = useState('');
+  const [actionError, setActionError] = useState('');
 
   useTextHandoff((txt) => {
     setInput(txt);
@@ -223,27 +209,34 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
 
   const parsed = useMemo(() => {
     const trimmed = input.trim();
-    if (!trimmed) return { ok: false as const, error: 'Empty buffer', data: null };
+    if (!trimmed) return { ok: false as const, error: 'Empty buffer', data: null, tokenData: null };
     try {
       let data: unknown;
+      let tokenData: ReturnType<typeof scanJsonTokens> | null = null;
       if (jsonl) {
         data = trimmed.split('\n').filter(Boolean).map((line) => JSON.parse(line));
       } else if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
         data = JSON.parse(trimmed);
+        tokenData = scanJsonTokens(trimmed);
       } else {
         data = yaml.load(trimmed);
       }
       if (sortKeys) data = sortKeysDeep(data);
-      return { ok: true as const, error: null, data };
+      return { ok: true as const, error: null, data, tokenData };
     } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : 'Invalid JSON/YAML', data: null };
+      return { ok: false as const, error: err instanceof Error ? err.message : 'Invalid JSON/YAML', data: null, tokenData: null };
     }
   }, [input, jsonl, sortKeys]);
 
   const spaceArg = indent === 'tab' ? '\t' : Number(indent);
+  const warnings = useMemo(() => {
+    if (!parsed.ok || !parsed.tokenData) return { duplicateKeys: [] as Array<{ key: string; path: string }>, unsafeIntegers: [] as string[] };
+    return parsed.tokenData.report;
+  }, [parsed]);
+  const hasWarnings = warnings.duplicateKeys.length > 0 || warnings.unsafeIntegers.length > 0;
 
   const outputByTab = useMemo(() => {
-    if (!parsed.ok) return `// Parse Error: ${parsed.error}`;
+    if (!parsed.ok) return `Parse error: ${parsed.error}`;
     const d = parsed.data;
     switch (tab) {
       case 'yaml':
@@ -261,33 +254,42 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
       case 'diff': {
         try {
           const b = JSON.parse(compareInput);
-          const aFlat = flattenObj(sortKeysDeep(d));
-          const bFlat = flattenObj(sortKeysDeep(b));
+          const aFlat = flattenForDisplay(sortKeysDeep(d));
+          const bFlat = flattenForDisplay(sortKeysDeep(b));
           const keys = Array.from(new Set([...Object.keys(aFlat), ...Object.keys(bFlat)])).sort();
           const lines = keys
             .filter((k) => JSON.stringify(aFlat[k]) !== JSON.stringify(bFlat[k]))
             .map((k) => `${k}:\n  - A: ${JSON.stringify(aFlat[k])}\n  + B: ${JSON.stringify(bFlat[k])}`);
-          return lines.length > 0 ? lines.join('\n') : 'NO_STRUCTURAL_DIFF (Identical)';
+          return lines.length > 0 ? lines.join('\n') : 'No structural differences found.';
         } catch (err) {
           return `Compare JSON Error: ${err instanceof Error ? err.message : 'Invalid JSON B'}`;
         }
       }
       default:
-        if (mode === 'flatten') return JSON.stringify(flattenObj(d), null, spaceArg);
+        if (mode === 'flatten') {
+          const res = flattenObjectSafe(d);
+          return res.ok ? JSON.stringify(res.data, null, spaceArg) : `Flatten error: ${res.error}`;
+        }
         if (mode === 'unflatten' && d && typeof d === 'object' && !Array.isArray(d)) {
-          return JSON.stringify(unflattenObj(d as Record<string, unknown>), null, spaceArg);
+          return JSON.stringify(unflattenObjectSafe(d as Record<string, unknown>), null, spaceArg);
         }
         if (mode === 'escape') return JSON.stringify(JSON.stringify(d, null, spaceArg));
         if (mode === 'unescape') return typeof d === 'string' ? d : JSON.stringify(d, null, spaceArg);
-        return JSON.stringify(d, null, mode === 'minifier' ? 0 : spaceArg);
+        if (mode === 'minifier') {
+          return parsed.tokenData ? parsed.tokenData.minified : JSON.stringify(d);
+        }
+        if (!sortKeys && !jsonl && parsed.tokenData) {
+          return prettyPrintJsonPreserveTokens(input.trim(), spaceArg);
+        }
+        return JSON.stringify(d, null, spaceArg);
     }
-  }, [parsed, tab, spaceArg, jsonPathExpr, compareInput, mode]);
+  }, [parsed, tab, spaceArg, jsonPathExpr, compareInput, mode, sortKeys, jsonl, input]);
 
   const tableRows = useMemo(() => {
     if (!parsed.ok) return { cols: [] as string[], rows: [] as Record<string, unknown>[] };
     const arr = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
     const objs: Array<Record<string, unknown>> = arr.map((x) =>
-      x && typeof x === 'object' ? flattenObj(x) : { value: x }
+      x && typeof x === 'object' ? flattenForDisplay(x) : { value: x }
     );
     const cols = Array.from(new Set(objs.flatMap((o) => Object.keys(o))));
     return { cols, rows: objs };
@@ -312,49 +314,72 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
               }}
             />
           </label>
-          <button type="button" onClick={() => setInput(SAMPLE_JSON)} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer">
+          <button type="button" onClick={() => { setActionError(''); setInput(SAMPLE_JSON); }} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer">
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>SAMPLE</span>
+            <span>Sample</span>
           </button>
           <button
             type="button"
             disabled={!parsed.ok}
-            onClick={() => parsed.ok && setInput(JSON.stringify(parsed.data, null, spaceArg))}
+            onClick={() => {
+              if (!parsed.ok) return;
+              setActionError('');
+              if (!sortKeys && !jsonl && parsed.tokenData) {
+                setInput(prettyPrintJsonPreserveTokens(input.trim(), spaceArg));
+              } else {
+                setInput(JSON.stringify(parsed.data, null, spaceArg));
+              }
+            }}
             className="terminal-btn-primary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            BEAUTIFY
+            Beautify
           </button>
           <button
             type="button"
             disabled={!parsed.ok}
-            onClick={() => parsed.ok && setInput(JSON.stringify(parsed.data))}
+            onClick={() => {
+              if (!parsed.ok) return;
+              setActionError('');
+              setInput(parsed.tokenData ? parsed.tokenData.minified : JSON.stringify(parsed.data));
+            }}
             className="terminal-btn-secondary px-2.5 py-1.5 rounded cursor-pointer"
           >
-            MINIFY
+            Minify
           </button>
           <button
             type="button"
             disabled={!parsed.ok}
-            onClick={() => parsed.ok && setInput(JSON.stringify(flattenObj(parsed.data), null, 2))}
+            onClick={() => {
+              if (!parsed.ok) return;
+              const res = flattenObjectSafe(parsed.data);
+              if (!res.ok) {
+                setActionError(res.error);
+                return;
+              }
+              setActionError('');
+              setInput(JSON.stringify(res.data, null, 2));
+            }}
             className="terminal-btn-secondary px-2 py-1.5 rounded cursor-pointer"
           >
-            FLATTEN
+            Flatten
           </button>
           <button
             type="button"
             disabled={!parsed.ok}
             onClick={() => {
               if (parsed.ok && parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)) {
-                setInput(JSON.stringify(unflattenObj(parsed.data as Record<string, unknown>), null, 2));
+                setActionError('');
+                setInput(JSON.stringify(unflattenObjectSafe(parsed.data as Record<string, unknown>), null, 2));
               }
             }}
             className="terminal-btn-secondary px-2 py-1.5 rounded cursor-pointer"
           >
-            UNFLATTEN
+            Unflatten
           </button>
           <button
             type="button"
             onClick={() => {
+              setActionError('');
               if (mode === 'unescape') {
                 try { setInput(String(JSON.parse(input))); } catch { setInput(input.replace(/\\"/g, '"').replace(/\\n/g, '\n')); }
               } else {
@@ -363,7 +388,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
             }}
             className="terminal-btn-secondary px-2 py-1.5 rounded cursor-pointer"
           >
-            {mode === 'unescape' ? 'UNESCAPE' : 'ESCAPE_STR'}
+            {mode === 'unescape' ? 'Unescape' : 'Escape string'}
           </button>
         </div>
 
@@ -381,11 +406,40 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
             <input type="checkbox" checked={jsonl} onChange={(e) => setJsonl(e.target.checked)} />
             <span>JSONL</span>
           </label>
-          <span className={`px-2 py-0.5 rounded border ${parsed.ok ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]' : 'border-[var(--accent-danger)] text-[var(--accent-danger)]'}`}>
-            {parsed.ok ? 'VALID' : 'INVALID'} · {byteLen} B
+          <span className={`px-2 py-0.5 rounded border ${
+            !parsed.ok
+              ? 'border-[var(--accent-danger)] text-[var(--accent-danger)]'
+              : hasWarnings
+                ? 'border-[var(--accent-amber)] text-[var(--accent-amber)]'
+                : 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+          }`}>
+            {!parsed.ok ? 'Invalid' : hasWarnings ? 'Valid (warnings)' : 'Valid'} · {byteLen} B
           </span>
         </div>
       </div>
+
+      {actionError && (
+        <div className="p-3 rounded-lg border border-[var(--accent-danger)] bg-rose-500/10 text-xs text-[var(--accent-danger)]">
+          {actionError}
+        </div>
+      )}
+
+      {parsed.ok && hasWarnings && (
+        <div className="p-3 rounded-lg border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-xs text-[var(--accent-amber)] space-y-1">
+          {warnings.duplicateKeys.length > 0 && (
+            <div>
+              <strong>Duplicate object key{warnings.duplicateKeys.length > 1 ? 's' : ''} found:</strong>{' '}
+              {Array.from(new Set(warnings.duplicateKeys.map((d) => `"${d.key}"`))).join(', ')} — preserved verbatim in Raw/Minify output, though standard parsers overwrite earlier duplicates.
+            </div>
+          )}
+          {warnings.unsafeIntegers.length > 0 && (
+            <div>
+              <strong>Large integer{warnings.unsafeIntegers.length > 1 ? 's' : ''} beyond safe JS precision (2^53−1):</strong>{' '}
+              {Array.from(new Set(warnings.unsafeIntegers)).join(', ')} — exact digits are preserved when minifying/beautifying without key sorting.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Mode Tabs */}
       <div className="flex flex-wrap gap-1.5 p-2 terminal-panel rounded-lg font-mono text-[11px]">
@@ -423,12 +477,12 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
         <div className="space-y-3">
           <div className="terminal-panel rounded-lg overflow-hidden">
             <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] font-mono text-xs text-[var(--text-secondary)]">
-              INPUT_BUFFER (JSON / YAML / JSONL)
+              Input (JSON / YAML / JSONL)
             </div>
             <textarea
               rows={18}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => { setActionError(''); setInput(e.target.value); }}
               spellCheck={false}
               className="terminal-input w-full p-3 font-mono text-xs border-0 focus:ring-0"
             />
@@ -436,7 +490,7 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
           {tab === 'diff' && (
             <div className="terminal-panel rounded-lg overflow-hidden">
               <div className="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] font-mono text-xs text-[var(--accent-amber)]">
-                COMPARE_JSON_B
+                Compare JSON (B)
               </div>
               <textarea
                 rows={8}
@@ -514,20 +568,20 @@ export function JsonStudioEngine({ mode }: { mode: string }) {
           ) : (
             <div className="space-y-2">
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => void copyToClipboard(outputByTab)} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded font-mono text-xs cursor-pointer"><Copy className="w-3 h-3" /><span>COPY</span></button>
+                <button type="button" onClick={() => void copyToClipboard(outputByTab)} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer"><Copy className="w-3 h-3" /><span>Copy</span></button>
                 <button
                   type="button"
                   onClick={() => {
                     const ext = tab === 'csv' ? 'csv' : tab === 'yaml' ? 'yaml' : tab === 'ts' ? 'ts' : tab === 'sql' ? 'sql' : 'json';
                     downloadText(outputByTab, `data.${ext}`);
                   }}
-                  className="terminal-btn-primary inline-flex items-center gap-1 px-2.5 py-1 rounded font-mono text-xs cursor-pointer"
+                  className="terminal-btn-primary inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer"
                 >
                   <Download className="w-3 h-3" />
-                  <span>EXPORT</span>
+                  <span>Export</span>
                 </button>
               </div>
-              <CodeBlock title={`VIEW_${tab.toUpperCase()}`} value={outputByTab} filename={`data.${tab === 'csv' ? 'csv' : 'json'}`} maxHeightClass="max-h-[440px]" />
+              <CodeBlock title={`Output (${tab.toUpperCase()})`} value={outputByTab} filename={`data.${tab === 'csv' ? 'csv' : 'json'}`} maxHeightClass="max-h-[440px]" />
             </div>
           )}
         </div>

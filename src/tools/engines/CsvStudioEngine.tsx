@@ -1,6 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { BarChart3, Download, Sparkles } from 'lucide-react';
 import { CodeBlock } from '../../components/common/CodeBlock';
+import {
+  parseDelimitedWithLines,
+  resolveCsvStructure,
+  rowsToJsonObjects,
+} from '../../utils/csvTools';
 import { downloadBlob, downloadText } from '../../utils/download';
 import { useTextHandoff } from '../../utils/useToolHandoff';
 
@@ -10,51 +15,6 @@ const SAMPLE_CSV = `id,product,category,revenue,units
 3,VectorCAD Kit,CAD,5400,27
 4,AudioDSP Pack,Media,1850,92
 5,PDF Studio Core,Docs,6100,120`;
-
-function parseDelimited(text: string, delimiter: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    const next = text[i + 1];
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        cell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === delimiter) {
-      row.push(cell);
-      cell = '';
-    } else if (ch === '\r' && next === '\n') {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-      i += 1;
-    } else if (ch === '\n' || ch === '\r') {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-    } else {
-      cell += ch;
-    }
-  }
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.filter((r) => !(r.length === 1 && r[0] === ''));
-}
 
 function serializeDelimited(rows: string[][], delimiter: string): string {
   return rows
@@ -97,9 +57,17 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
 
   useTextHandoff((txt) => setRaw(txt));
 
-  const parsed = useMemo(() => parseDelimited(raw, delimiter), [raw, delimiter]);
-  const headers = parsed[0] ?? [];
-  const bodyRows = parsed.slice(1);
+  const parsedWithLines = useMemo(() => parseDelimitedWithLines(raw, delimiter), [raw, delimiter]);
+  const parsed = useMemo(() => parsedWithLines.map((r) => r.cells), [parsedWithLines]);
+  const rawHeaders = useMemo(() => parsedWithLines[0]?.cells ?? [], [parsedWithLines]);
+  const bodyRowsWithLines = useMemo(() => parsedWithLines.slice(1), [parsedWithLines]);
+  const bodyRows = useMemo(() => bodyRowsWithLines.map((r) => r.cells), [bodyRowsWithLines]);
+
+  const structure = useMemo(
+    () => resolveCsvStructure(rawHeaders, bodyRowsWithLines),
+    [rawHeaders, bodyRowsWithLines]
+  );
+  const headers = structure.resolvedHeaders;
 
   const filteredSorted = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -119,12 +87,10 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
     return list;
   }, [bodyRows, filterText, sortCol, sortAsc]);
 
-  const jsonOutput = useMemo(() => {
-    const objs = filteredSorted.map((row) =>
-      Object.fromEntries(headers.map((h, i) => [h || `col_${i + 1}`, row[i] ?? '']))
-    );
-    return JSON.stringify(objs, null, 2);
-  }, [headers, filteredSorted]);
+  const jsonOutput = useMemo(
+    () => JSON.stringify(rowsToJsonObjects(headers, filteredSorted), null, 2),
+    [headers, filteredSorted]
+  );
 
   const sqlOutput = useMemo(() => {
     if (headers.length === 0) return '';
@@ -138,9 +104,15 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
   }, [headers, filteredSorted]);
 
   const analysisReport = useMemo(() => {
-    const colMismatch = bodyRows.filter((r) => r.length !== headers.length).length;
+    const colMismatch = structure.mismatches.length;
     const lines = [
-      `COLUMNS: ${headers.length} · DATA_ROWS: ${bodyRows.length} · MALFORMED_ROW_WIDTHS: ${colMismatch}`,
+      `Columns: ${rawHeaders.length}${structure.extraColumnsAdded.length ? ` (+${structure.extraColumnsAdded.length} extra)` : ''} · Data rows: ${bodyRows.length} · Row width mismatches: ${colMismatch}`,
+      ...(structure.duplicateRenames.length > 0
+        ? [`Duplicate headers renamed: ${structure.duplicateRenames.map((d) => `"${d.original}" -> ${d.renamedTo.join(', ')}`).join('; ')}`]
+        : []),
+      ...structure.mismatches.map(
+        (m) => `Line ${m.line}: expected ${m.expected} columns, found ${m.actual} (${m.kind === 'extra' ? 'extra cell preserved' : 'short row'})`
+      ),
       '',
       ...headers.map((h, idx) => {
         const vals = bodyRows.map((r) => (r[idx] ?? '').trim());
@@ -154,7 +126,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
       }),
     ];
     return lines.join('\n');
-  }, [headers, bodyRows]);
+  }, [headers, rawHeaders.length, bodyRows, structure]);
 
   const chartData = useMemo(() => {
     return filteredSorted.slice(0, 24).map((r) => ({
@@ -183,7 +155,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
           </label>
           <button type="button" onClick={() => setRaw(SAMPLE_CSV)} className="terminal-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded cursor-pointer">
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-            <span>SAMPLE</span>
+            <span>Sample</span>
           </button>
           <button
             type="button"
@@ -274,7 +246,7 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
             className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>DOWNLOAD</span>
+            <span>Download</span>
           </button>
         </div>
       </div>
@@ -315,11 +287,33 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
       </div>
 
       <div className="terminal-panel rounded-lg overflow-hidden">
-        <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
-          Raw CSV ({bodyRows.length} rows × {headers.length} cols)
+        <div className="px-3 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+          Raw CSV ({bodyRows.length} rows × {rawHeaders.length} header columns{structure.extraColumnsAdded.length > 0 ? ` + ${structure.extraColumnsAdded.length} extra` : ''})
         </div>
         <textarea rows={6} value={raw} onChange={(e) => setRaw(e.target.value)} className="terminal-input w-full p-3 font-mono text-xs border-0" />
       </div>
+
+      {(structure.duplicateRenames.length > 0 || structure.mismatches.length > 0) && (
+        <div className="p-3 rounded-lg border border-[var(--accent-amber)] bg-[var(--accent-amber-dim)] text-xs text-[var(--accent-amber)] space-y-1">
+          {structure.duplicateRenames.map((d) => (
+            <div key={d.original}>
+              <strong>Duplicate header &quot;{d.original}&quot;:</strong> renamed to {d.renamedTo.join(', ')} so no column values are overwritten.
+            </div>
+          ))}
+          {structure.mismatches.slice(0, 8).map((m) => (
+            <div key={`${m.line}-${m.actual}`}>
+              <strong>Row width mismatch on line {m.line}:</strong> expected {m.expected} column{m.expected === 1 ? '' : 's'}, found {m.actual} (
+              {m.kind === 'extra'
+                ? `extra cell${m.actual - m.expected === 1 ? '' : 's'} preserved under ${structure.extraColumnsAdded.join(', ')}`
+                : 'missing cell(s) padded with empty string'}
+              ).
+            </div>
+          ))}
+          {structure.mismatches.length > 8 && (
+            <div>…and {structure.mismatches.length - 8} more mismatched row(s). Check the Analyzer tab for the full list.</div>
+          )}
+        </div>
+      )}
 
       {view === 'grid' && (
         <div className="terminal-panel rounded-lg overflow-auto max-h-[420px] terminal-scrollbar">
@@ -369,12 +363,12 @@ export function CsvStudioEngine({ mode }: { mode: string }) {
               <option value="line">Line Chart</option>
               <option value="pie">Pie Chart</option>
             </select>
-            <label>LABEL:
+            <label>Label:
               <select value={labelCol} onChange={(e) => setLabelCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
                 {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
               </select>
             </label>
-            <label>VALUE:
+            <label>Value:
               <select value={valueCol} onChange={(e) => setValueCol(Number(e.target.value))} className="terminal-input ml-1 px-2 py-1 rounded">
                 {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
               </select>

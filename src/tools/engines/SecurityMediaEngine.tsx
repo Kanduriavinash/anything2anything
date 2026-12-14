@@ -361,20 +361,92 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
     downloadBlob(blob, `${stripExt(videoFile?.name ?? 'clip')}.gif`);
   };
 
+function formatCrackTime(entropyBits: number): string {
+  // Assume 10^10 offline guesses/sec on a modern GPU cluster; divide by 2 for average case
+  const log10Seconds = entropyBits * Math.LOG10E * Math.log(2) - Math.log10(2e10);
+  if (log10Seconds < 0) return '< 1 second';
+  const seconds = Math.pow(10, Math.min(log10Seconds, 18));
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} seconds`;
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} minutes`;
+  const hours = minutes / 60;
+  if (hours < 24) return `${Math.round(hours)} hours`;
+  const days = hours / 24;
+  if (days < 365.25) return `${Math.round(days)} days`;
+  const years = days / 365.25;
+  if (years < 1e3) return `${Math.round(years)} years`;
+  if (years < 1e6) return `${(years / 1e3).toFixed(1)} thousand years`;
+  if (years < 1e9) return `${(years / 1e6).toFixed(1)} million years`;
+  if (years < 1e12) return `${(years / 1e9).toFixed(1)} billion years`;
+  return '> 1 trillion years';
+}
+
+function estimatePasswordStrength(
+  pwMode: 'password' | 'passphrase' | 'pin' | 'hex' | 'base64',
+  pwLen: number,
+  pwSymbols: boolean,
+  avoidAmbiguous: boolean
+): { entropyBits: number; label: string; crackTime: string; detail: string } {
+  let entropyBits: number;
+  let detail: string;
+  if (pwMode === 'passphrase') {
+    const words = Math.max(4, Math.min(8, Math.round(pwLen / 4)));
+    entropyBits = words * Math.log2(WORDLIST.length);
+    detail = `${words} words from ${WORDLIST.length}-word list`;
+  } else if (pwMode === 'pin') {
+    const digits = Math.min(12, Math.max(4, pwLen));
+    entropyBits = digits * Math.log2(10);
+    detail = `${digits}-digit numeric PIN`;
+  } else if (pwMode === 'hex') {
+    entropyBits = pwLen * 4;
+    detail = `${pwLen} hex chars (16-char pool)`;
+  } else if (pwMode === 'base64') {
+    entropyBits = pwLen * 6;
+    detail = `${pwLen} Base64 chars (64-char pool)`;
+  } else {
+    const rawChars =
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' +
+      (pwSymbols ? '!@#$%^&*()-_=+[]{}' : '');
+    const chars = avoidAmbiguous ? rawChars.replace(/[Il1O0]/g, '') : rawChars;
+    entropyBits = pwLen * Math.log2(chars.length);
+    detail = `${pwLen} chars from ${chars.length}-char pool`;
+  }
+  const label =
+    entropyBits < 40
+      ? 'Weak'
+      : entropyBits < 64
+        ? 'Fair'
+        : entropyBits < 90
+          ? 'Strong'
+          : 'Very strong';
+  return {
+    entropyBits,
+    label,
+    crackTime: formatCrackTime(entropyBits),
+    detail,
+  };
+}
+
+  const isSecurityMode = tab === 'passwords' || tab === 'totp' || tab === 'keys';
+  const visibleTabs: Array<[SecMedTab, string]> = isSecurityMode
+    ? [
+        ['passwords', 'Passwords & Secrets'],
+        ['totp', 'TOTP 2FA'],
+        ['keys', 'RSA / ECDSA Keys'],
+      ]
+    : [
+        ['audio', 'Audio DSP & WAV'],
+        ['synth', 'Tone / Metronome'],
+        ['recorders', 'Screen / Voice / Cam'],
+        ['video', 'Video & GIF'],
+      ];
+
+  const pwStrength = estimatePasswordStrength(pwMode, pwLen, pwSymbols, avoidAmbiguous);
+
   return (
     <div className="space-y-4 font-mono text-xs">
       <div className="flex flex-wrap gap-1.5 p-2 terminal-panel rounded-lg text-[11px]">
-        {(
-          [
-            ['passwords', 'Passwords & Secrets'],
-            ['totp', 'TOTP 2FA'],
-            ['keys', 'RSA / ECDSA Keys'],
-            ['audio', 'Audio DSP & WAV'],
-            ['synth', 'Tone / Metronome'],
-            ['recorders', 'Screen / Voice / Cam'],
-            ['video', 'Video & GIF'],
-          ] as Array<[SecMedTab, string]>
-        ).map(([id, label]) => (
+        {visibleTabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -403,7 +475,32 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
             <label>LEN ({pwLen}): <input type="range" min={6} max={64} value={pwLen} onChange={(e) => setPwLen(Number(e.target.value))} /></label>
             <label className="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={pwSymbols} onChange={(e) => setPwSymbols(e.target.checked)} /><span>Symbols</span></label>
             <label className="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={avoidAmbiguous} onChange={(e) => setAvoidAmbiguous(e.target.checked)} /><span>No Il1O0</span></label>
-            <button type="button" onClick={generateSecrets} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /><span>REGENERATE</span></button>
+            <button type="button" onClick={generateSecrets} className="terminal-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /><span>Regenerate</span></button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="terminal-panel rounded-lg p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">Strength</div>
+              <div className={`text-sm font-bold ${
+                pwStrength.entropyBits < 40
+                  ? 'text-[var(--accent-danger)]'
+                  : pwStrength.entropyBits < 64
+                    ? 'text-[var(--accent-amber)]'
+                    : 'text-[var(--accent-emerald)]'
+              }`}>
+                {pwStrength.label}
+              </div>
+              <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{pwStrength.detail}</div>
+            </div>
+            <div className="terminal-panel rounded-lg p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">Entropy</div>
+              <div className="text-sm font-bold text-[var(--text-primary)]">{pwStrength.entropyBits.toFixed(1)} bits</div>
+              <div className="text-[10px] text-[var(--text-muted)] mt-0.5">Via crypto.getRandomValues()</div>
+            </div>
+            <div className="terminal-panel rounded-lg p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">Est. crack time (10B/s offline)</div>
+              <div className="text-sm font-bold text-[var(--text-primary)]">{pwStrength.crackTime}</div>
+              <div className="text-[10px] text-[var(--text-muted)] mt-0.5">Average brute-force estimate</div>
+            </div>
           </div>
           <CodeBlock title="Generated passwords" value={pwBatch.join('\n')} filename="secrets.txt" />
         </div>
@@ -414,7 +511,7 @@ export function SecurityMediaEngine({ mode }: { mode: string }) {
           <label className="block">Base32 secret: <input value={totpSecret} onChange={(e) => setTotpSecret(e.target.value)} className="terminal-input w-full px-3 py-2 rounded mt-1" /></label>
           <div className="terminal-elevated p-6 rounded flex items-center justify-between">
             <span className="text-3xl font-bold tracking-widest text-[var(--accent-emerald-bright)]">{totpCode}</span>
-            <span className="text-sm text-[var(--accent-amber)]">REFRESH IN {totpRemaining}s</span>
+            <span className="text-sm text-[var(--accent-amber)]">Refreshes in {totpRemaining}s</span>
           </div>
         </div>
       )}
