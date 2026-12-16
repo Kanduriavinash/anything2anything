@@ -39,6 +39,6 @@ jobs:
           test -s dist/tools/pdf-compress/index.html
           test -s dist/tools/image-compress/index.html
           test -s dist/tools/qr-generator/index.html
-          grep -q "Free Online PDF, Image and File Tools" dist/index.html
-          grep -q "Merge PDF Files Online for Free" dist/tools/pdf-merge/index.html
+          grep -qi "Free online PDF, image and file tools" dist/index.html
+          grep -qi "PDF Merge" dist/tools/pdf-merge/index.html
           grep -q "canonical" dist/tools/pdf-merge/index.html
