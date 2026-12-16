@@ -1,8 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /recent
-Disallow: /favorites
-Disallow: /settings
-Disallow: /contact
 
 Sitemap: https://anything2anything-eight.vercel.app/sitemap.xml
