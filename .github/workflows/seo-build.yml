@@ -1,0 +1,44 @@
+name: Build and verify SEO pages
+
+on:
+  push:
+    branches:
+      - main
+      - "seo/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application and pre-render SEO pages
+        run: npm run build
+
+      - name: Verify generated landing pages
+        run: |
+          test -s dist/index.html
+          test -s dist/tools/index.html
+          test -s dist/pdf/index.html
+          test -s dist/images/index.html
+          test -s dist/tools/pdf-merge/index.html
+          test -s dist/tools/pdf-compress/index.html
+          test -s dist/tools/image-compress/index.html
+          test -s dist/tools/qr-generator/index.html
+          grep -q "Free Online PDF, Image and File Tools" dist/index.html
+          grep -q "Merge PDF Files Online for Free" dist/tools/pdf-merge/index.html
+          grep -q "canonical" dist/tools/pdf-merge/index.html
