@@ -33,20 +33,20 @@ function escapeRegExp(value: string): string {
 }
 
 function setMetaTag(html: string, key: string, value: string, attribute = 'name'): string {
-  const matcher = new RegExp(\`<meta(?=[^>]*\${attribute}="\${escapeRegExp(key)}")[^>]*>\`, 'i')
-  const tag = \`<meta \${attribute}="\${escapeHtml(key)}" content="\${escapeHtml(value)}" />\`
-  return matcher.test(html) ? html.replace(matcher, tag) : html.replace('</head>', \`  \${tag}\n</head>\`)
+  const matcher = new RegExp('<meta(?=[^>]*' + attribute + '="' + escapeRegExp(key) + '")[^>]*>', 'i')
+  const tag = '<meta ' + attribute + '="' + escapeHtml(key) + '" content="' + escapeHtml(value) + '" />'
+  return matcher.test(html) ? html.replace(matcher, tag) : html.replace('</head>', '  ' + tag + '\n</head>')
 }
 
 function setCanonical(html: string, url: string): string {
   const matcher = /<link[^>]*rel="canonical"[^>]*>/i
-  const tag = \`<link rel="canonical" href="\${escapeHtml(url)}" />\`
-  return matcher.test(html) ? html.replace(matcher, tag) : html.replace('</head>', \`  \${tag}\n</head>\`)
+  const tag = '<link rel="canonical" href="' + escapeHtml(url) + '" />'
+  return matcher.test(html) ? html.replace(matcher, tag) : html.replace('</head>', '  ' + tag + '\n</head>')
 }
 
 function updateHead(template: string, page: SeoPage): string {
-  const url = \`\${SITE_ORIGIN}\${page.path}\`
-  let html = template.replace(new RegExp('<title>[^<]*</title>', 'i'), \`<title>\${escapeHtml(page.title)}</title>\`)
+  const url = SITE_ORIGIN + page.path
+  let html = template.replace(new RegExp('<title>[^<]*</title>', 'i'), '<title>' + escapeHtml(page.title) + '</title>')
   html = setMetaTag(html, 'description', page.description)
   html = setMetaTag(html, 'robots', page.noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large')
   html = setMetaTag(html, 'og:type', 'website', 'property')
@@ -60,13 +60,13 @@ function updateHead(template: string, page: SeoPage): string {
   html = setCanonical(html, url)
 
   const jsonLd = page.schema
-    ? \`<script type="application/ld+json">\${JSON.stringify(page.schema).replace(/</g, '\\\\u003c')}</script>\`
+    ? '<script type="application/ld+json">' + JSON.stringify(page.schema).replace(/</g, '\\u003c') + '</script>'
     : ''
-  if (jsonLd) html = html.replace('</head>', \`  \${jsonLd}\n</head>\`)
+  if (jsonLd) html = html.replace('</head>', '  ' + jsonLd + '\n</head>')
 
   const rootMarker = '<div id="root"></div>'
   if (!html.includes(rootMarker)) throw new Error('Could not find the #root placeholder in dist/index.html')
-  return html.replace(rootMarker, \`<div id="root">\${page.content}</div>\`)
+  return html.replace(rootMarker, '<div id="root">' + page.content + '</div>')
 }
 
 function link(path: string, label: string): string {
