@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CATEGORIES } from '../../data/categories';
-import { getCategoryCounts, TOOL_CATALOG } from '../../data/catalog';
+import { getCategoryCounts, TOOL_BY_SLUG, TOOL_CATALOG } from '../../data/catalog';
+import { INFO_DOCS } from '../../data/guides';
 import { CommandPalette } from './CommandPalette';
 
 const COUNTS = getCategoryCounts();
@@ -31,21 +32,83 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
 
   useEffect(() => {
-    const p = location.pathname;
-    if (p.startsWith('/tools/')) return;
-    if (p === '/') {
-      document.title = 'anything2anything — Free Browser-Local File & Dev Tools';
-    } else if (p === '/tools') {
-      document.title = 'All Tools — anything2anything';
-    } else {
-      const cat = CATEGORIES.find((c) => `/${c.id}` === p);
-      if (cat) {
-        document.title = `${cat.name} Tools — anything2anything`;
+    const path = location.pathname;
+    const origin = 'https://anything2anything-eight.vercel.app';
+    let title = 'anything2anything — Free Online Tools';
+    let description = 'Free online PDF, image, file and developer tools. Convert, compress and edit files privately in your browser without uploading them.';
+    let indexable = true;
+
+    if (path === '/') {
+      title = 'anything2anything — Free Online PDF, Image & File Tools';
+    } else if (path === '/tools') {
+      title = 'All Free Online Tools — anything2anything';
+      description = 'Browse free online PDF converters, image editors, file converters, JSON tools, developer utilities and more. Private browser-based processing with no sign-up.';
+    } else if (path.startsWith('/tools/')) {
+      const slug = path.split('/')[2] ?? '';
+      const tool = TOOL_BY_SLUG[slug];
+      if (tool) {
+        title = `${tool.title} — Free Online Tool | anything2anything`;
+        description = `${tool.description} Use ${tool.title} free in your browser with no sign-up or file uploads.`;
       } else {
-        const label = p.replace(/^\//, '').split('/').pop() ?? 'Tools';
-        document.title = `${label.charAt(0).toUpperCase() + label.slice(1)} — anything2anything`;
+        title = 'Tool Not Found — anything2anything';
+        description = 'The requested tool could not be found. Browse the complete directory of free online tools.';
+        indexable = false;
+      }
+    } else {
+      const category = CATEGORIES.find((item) => `/${item.id}` === path);
+      const docSlug = path.split('/').filter(Boolean).at(-1);
+      const doc = path.startsWith('/guides/') || path.startsWith('/compare/') || path.startsWith('/alternatives/')
+        ? INFO_DOCS.find((item) => item.slug === docSlug)
+        : undefined;
+
+      if (category) {
+        title = `${category.name} Tools — Free Online ${category.name} Utilities | anything2anything`;
+        description = `${category.shortDesc} Use free ${category.name.toLowerCase()} tools online with private, browser-local processing.`;
+      } else if (doc) {
+        title = `${doc.title} | anything2anything`;
+        description = doc.subtitle;
+      } else if (path === '/privacy') {
+        title = 'Privacy Policy — anything2anything';
+        description = 'Learn how anything2anything processes files locally in your browser and protects your privacy.';
+      } else if (path === '/terms') {
+        title = 'Terms of Use — anything2anything';
+        description = 'Terms of use for the free browser-based tools on anything2anything.';
+      } else {
+        const label = docSlug ?? 'Tools';
+        title = `${label.charAt(0).toUpperCase() + label.slice(1)} — anything2anything`;
+        indexable = false;
       }
     }
+
+    const setMeta = (key: string, value: string, attribute = 'name') => {
+      let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute(attribute, key);
+        document.head.appendChild(element);
+      }
+      element.content = value;
+    };
+
+    document.title = title;
+    setMeta('description', description);
+    setMeta('robots', indexable ? 'index,follow,max-image-preview:large' : 'noindex,follow');
+    setMeta('og:type', 'website', 'property');
+    setMeta('og:site_name', 'anything2anything', 'property');
+    setMeta('og:title', title, 'property');
+    setMeta('og:description', description, 'property');
+    setMeta('og:url', `${origin}${path}`, 'property');
+    setMeta('twitter:card', 'summary');
+    setMeta('twitter:title', title);
+    setMeta('twitter:description', description);
+
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `${origin}${path}`;
   }, [location.pathname]);
 
   return (
