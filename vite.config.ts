@@ -3,9 +3,9 @@ import react from '@vitejs/plugin-react'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
-import { TOOL_CATALOG, getDefaultFaqs, getDefaultSteps, getRelatedTools, getToolsForCategory } from './src/data/catalog'
-import { CATEGORIES } from './src/data/categories'
-import { INFO_DOCS } from './src/data/guides'
+import { TOOL_CATALOG, getDefaultFaqs, getDefaultSteps, getRelatedTools, getToolsForCategory } from './src/data/catalog.ts'
+import { CATEGORIES } from './src/data/categories.ts'
+import { INFO_DOCS } from './src/data/guides.ts'
 
 const SITE_ORIGIN = 'https://anything2anything-eight.vercel.app'
 
